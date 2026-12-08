@@ -19,12 +19,12 @@ type CompactFrame struct{ Header, BidLevels, AskLevels [32]byte }
 // ValidateCompactFrame checks whether a header is valid for quote submission;
 // it does not verify the quote's signature or freshness.
 type Header struct {
-	UpdatedAt, MajorVersion                 uint32
-	MinorVersion                            uint8
-	BaseTick, PairID                        uint32
-	CodecVersion                            uint16
-	BidFilledLots, AskFilledLots, WrittenAt uint32
-	Reserved                                uint16
+	TargetBlock, MajorVersion                 uint32
+	MinorVersion                              uint8
+	BaseTick, PairID                          uint32
+	CodecVersion                              uint16
+	BidFilledLots, AskFilledLots, LandedBlock uint32
+	Reserved                                  uint16
 }
 
 // DecodeHeader reads all header fields without validating protocol constraints.
@@ -32,7 +32,7 @@ type Header struct {
 func DecodeHeader(value CompactFrame) Header {
 	b := value.Header
 	return Header{
-		UpdatedAt:     binary.BigEndian.Uint32(b[28:32]),
+		TargetBlock:   binary.BigEndian.Uint32(b[28:32]),
 		MajorVersion:  binary.BigEndian.Uint32(b[24:28]),
 		MinorVersion:  b[23],
 		BaseTick:      get24(b[20:23]),
@@ -40,7 +40,7 @@ func DecodeHeader(value CompactFrame) Header {
 		CodecVersion:  binary.BigEndian.Uint16(b[14:16]),
 		BidFilledLots: binary.BigEndian.Uint32(b[10:14]),
 		AskFilledLots: binary.BigEndian.Uint32(b[6:10]),
-		WrittenAt:     binary.BigEndian.Uint32(b[2:6]),
+		LandedBlock:   binary.BigEndian.Uint32(b[2:6]),
 		Reserved:      binary.BigEndian.Uint16(b[:2]),
 	}
 }
@@ -78,7 +78,7 @@ func DecodeLevels(word [32]byte) ([]Level, error) {
 }
 
 // ValidateCompactFrame checks codec-v1 calldata encoding and price boundaries.
-// It accepts one-sided or empty books. Time freshness, version progression,
+// It accepts one-sided or empty books. Target block freshness, version progression,
 // registered pairs/makers, and chain state require the caller's context.
 func ValidateCompactFrame(value CompactFrame) error {
 	_, err := decodeCompactFrame(value)
@@ -98,8 +98,11 @@ func decodeCompactFrame(value CompactFrame) (decodedCompactFrame, error) {
 	if h.CodecVersion != CodecVersion {
 		return decodedCompactFrame{}, errors.New("frame: codec version must be 1")
 	}
-	if h.BidFilledLots != 0 || h.AskFilledLots != 0 || h.WrittenAt != 0 || h.Reserved != 0 {
+	if h.BidFilledLots != 0 || h.AskFilledLots != 0 || h.LandedBlock != 0 || h.Reserved != 0 {
 		return decodedCompactFrame{}, errors.New("frame: protocol-owned header fields and reserved bits must be zero")
+	}
+	if h.TargetBlock == 0 {
+		return decodedCompactFrame{}, errors.New("frame: target block must be positive")
 	}
 	if h.PairID == 0 {
 		return decodedCompactFrame{}, errors.New("frame: pair ID must be positive")
@@ -150,7 +153,7 @@ func encodeCompactFrame(spec FrameSpec) (CompactFrame, error) {
 	put24(f.Header[20:23], spec.BaseTick)
 	f.Header[23] = spec.MinorVersion
 	binary.BigEndian.PutUint32(f.Header[24:28], spec.MajorVersion)
-	binary.BigEndian.PutUint32(f.Header[28:32], spec.UpdatedAt)
+	binary.BigEndian.PutUint32(f.Header[28:32], spec.TargetBlock)
 	if err := ValidateCompactFrame(f); err != nil {
 		return CompactFrame{}, err
 	}

@@ -12,11 +12,15 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-const quotePPM uint32 = 1_000_000
+const (
+	// QuoteMaxAgeSeconds is the inclusive age limit for a local quote, in Unix seconds.
+	QuoteMaxAgeSeconds        = 3
+	quotePPM           uint32 = 1_000_000
+)
 
 // Quote computes net amountOut from MarketFrame's decoded bids or asks.
-// Frames past cfg.DecayStartOffsetSeconds and future frames are rejected.
-// The current Unix time is sampled once per call.
+// UpdatedAt must be within [now-QuoteMaxAgeSeconds, now] in Unix seconds.
+// Quote samples the local clock once and applies the pair fee without a decay haircut.
 // tokenIn/base sells into bids; tokenIn/quote buys from asks. The pair must match cfg.
 //
 // amountIn is a maximum spend, matching the protocol's native-unit matching: a
@@ -50,7 +54,7 @@ func validateQuote(value *pb.MarketFrame, tokenIn, tokenOut common.Address, amou
 	if now < updatedAt {
 		return ErrFutureFrame
 	}
-	if now-updatedAt > uint64(cfg.DecayStartOffsetSeconds) {
+	if now-updatedAt > QuoteMaxAgeSeconds {
 		return ErrExpiredFrame
 	}
 	if amountIn == nil || amountIn.Sign() <= 0 || amountIn.BitLen() > 256 {
@@ -85,10 +89,9 @@ var (
 	scaleMinusOne = new(big.Int).Sub(priceScale18, big.NewInt(1))
 )
 
-// matchQuote estimates the net output of matching amountIn against one side of
-// the book (bids when selling base, asks when buying), mirroring the protocol's
-// _matchBid/_matchAsk for a fresh frame: no decay and no on-chain consumed
-// depth, and fills may be fractional lots.
+// matchQuote follows the native-unit arithmetic of _matchBid and _matchAsk.
+// It matches against the advertised bids or asks and applies the pair fee.
+// Block-based decay and on-chain consumed depth are outside this estimate.
 //
 // Per touched level, in native units, with price = tick price scaled by 1e18 and
 // depth = the level's raw base depth:
@@ -184,8 +187,7 @@ func legBudgetWithInputFee(amountIn *big.Int, cfg QuoteConfig, tokenIn common.Ad
 }
 
 // applyOutputFee deducts an output-side fee from the gross, net = gross -
-// floor(gross*fee/1e6), and rejects a zero net output. Decay is zero for the
-// fresh frames Quote accepts, so gross is already undecayed.
+// floor(gross*fee/1e6), and rejects a zero net output.
 func applyOutputFee(gross *big.Int, cfg QuoteConfig, tokenOut common.Address) (*big.Int, error) {
 	if cfg.FeeRatePPM > 0 && cfg.FeeToken == tokenOut {
 		gross.Sub(gross, quoteDeduction(gross, cfg.FeeRatePPM))

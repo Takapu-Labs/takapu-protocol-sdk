@@ -44,8 +44,8 @@ type PriceLevel struct {
 // would uncross them. Prices must remain strictly ordered after rounding;
 // levels that round to the same tick or zero lots are rejected, never merged
 // or dropped.
-// One-sided books are valid; both empty withdraw the quote. Versions and
-// UpdatedAt (Unix seconds) are supplied unchanged; the caller manages inventory
+// One-sided books are valid; both empty withdraw the quote. The caller supplies
+// the signed target block, publication time and versions, manages inventory
 // and reserves versions before publishing, including across restarts and failed
 // submissions. When applied on-chain within a maker
 // lifecycle, increasing minor within the same major preserves each side's
@@ -53,13 +53,15 @@ type PriceLevel struct {
 // for these counters when determining remaining executable inventory from the
 // raw PriceLevel amounts.
 type PublishParams struct {
-	ChainID                 uint64
-	Protocol, Maker         common.Address // Protocol proxy and maker contract.
-	Pair                    PairParams
-	Bids, Asks              []PriceLevel
-	UpdatedAt, MajorVersion uint32
-	MinorVersion            uint8
-	Signer                  Signer
+	ChainID         uint64
+	Protocol, Maker common.Address // Protocol proxy and maker contract.
+	Pair            PairParams
+	Bids, Asks      []PriceLevel
+	TargetBlock     uint32 // Target block signed by the maker, usually the latest block + 1.
+	UpdatedAt       uint32 // WebSocket publication time in Unix seconds. Unused for direct submission.
+	MajorVersion    uint32
+	MinorVersion    uint8
+	Signer          Signer
 }
 
 // ClientPhase identifies the current connection lifecycle state.

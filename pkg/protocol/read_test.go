@@ -119,6 +119,24 @@ func TestFeeRecipientRead(t *testing.T) {
 	}
 }
 
+func TestMakerConfigRead(t *testing.T) {
+	api := &rpcTestAPI{call: func(args map[string]json.RawMessage, block string) (hexutil.Bytes, error) {
+		_, to, data := decodeCall(t, args)
+		want, err := contractABI.Pack("makerConfigs", maker)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if to != proxy || block != "0x7b" || !bytes.Equal(data, want) {
+			t.Errorf("wrong maker call: to=%s block=%s data=%x", to, block, data)
+		}
+		return contractABI.Methods["makerConfigs"].Outputs.Pack(uint32(120), false, true)
+	}}
+	got, err := newClient(t, api).MakerConfig(context.Background(), maker, big.NewInt(123))
+	if err != nil || got != (MakerConfig{StateChangedBlock: 120, CustomDecayEnabled: true}) {
+		t.Fatalf("maker config=%+v, error=%v", got, err)
+	}
+}
+
 func TestPairAndFeeRecipientReadErrors(t *testing.T) {
 	api := &rpcTestAPI{}
 	c := newClient(t, api)

@@ -14,8 +14,9 @@ import (
 )
 
 // UpdateFrameBySig submits a signed frame to the protocol proxy without changing
-// its bytes. Signatures must use v=27/28. Transaction options and broadcast errors
-// follow the rules of Swap.
+// its bytes. Signatures must use v=27/28. Automatic gas estimation can return
+// TargetBlockInFuture before the signed target block. Transaction options and
+// broadcast errors follow the rules of Swap.
 func (c *Client) UpdateFrameBySig(opts *bind.TransactOpts, value frame.SignedFrame) (*types.Transaction, error) {
 	if err := validateSigned(value); err != nil {
 		return nil, err

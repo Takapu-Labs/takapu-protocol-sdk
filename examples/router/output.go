@@ -1,45 +1,23 @@
 package main
 
 import (
-	"context"
 	"crypto/sha256"
 	"fmt"
-	"net/url"
 	"os"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/frame"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/router"
 	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/ethclient"
 	"google.golang.org/protobuf/proto"
 )
 
 func (c config) redact(message string) string {
-	secrets := []string{c.APIKey}
-	if c.Swap != nil {
-		secrets = append(secrets, c.Swap.RPCURL)
-		if endpoint, err := url.Parse(c.Swap.RPCURL); err == nil {
-			secrets = append(secrets, endpoint.Redacted())
-			if endpoint.User != nil {
-				password, _ := endpoint.User.Password()
-				secrets = append(secrets, endpoint.User.String(), endpoint.User.Username(), password)
-			}
-			for _, values := range endpoint.Query() {
-				for _, value := range values {
-					secrets = append(secrets, value, url.QueryEscape(value))
-				}
-			}
-		}
-	}
-	for _, secret := range secrets {
-		if secret != "" {
-			message = strings.ReplaceAll(message, secret, "[redacted]")
-		}
+	if c.APIKey != "" {
+		return strings.ReplaceAll(message, c.APIKey, "[redacted]")
 	}
 	return message
 }
@@ -77,7 +55,7 @@ func (o *quoteObserver) accept(update router.FrameUpdate, status router.ClientSt
 	return nil
 }
 
-func (o *quoteObserver) observe(ctx context.Context, client *router.Router, cfg config, contract *protocol.Client, rpcClient *ethclient.Client) error {
+func (o *quoteObserver) observe(client *router.Router, cfg config, params router.QuoteConfig) error {
 	o.sync(client.Status())
 	quotes := make([]router.FrameUpdate, 0, len(o.latest))
 	for _, update := range o.latest {
@@ -117,14 +95,6 @@ func (o *quoteObserver) observe(ctx context.Context, client *router.Router, cfg 
 		cfg.logf("book", "bid=[%s] ask=[%s]; format: price in quote/base × amount in base", book(quote.Frame.Bids), book(quote.Frame.Asks))
 		s := cfg.Swap
 		if s == nil || quote.Key.ChainID != s.ChainID || quote.Key.PairID != s.PairID || quote.Key.Maker != common.HexToAddress(s.Maker) {
-			continue
-		}
-		// Read current contract settings, then quote and build calldata directly.
-		readCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		params, err := loadQuoteConfig(readCtx, contract, rpcClient, s.PairID)
-		cancel()
-		if err != nil {
-			cfg.logf("quote-unavailable", "read quote configuration: %v", err)
 			continue
 		}
 		if !o.current(client.Status(), quote) {

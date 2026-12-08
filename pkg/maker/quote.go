@@ -117,7 +117,7 @@ func quoteSpec(params PublishParams) (frame.FrameSpec, error) {
 	return frame.FrameSpec{
 		ChainID: params.ChainID, Protocol: params.Protocol, Maker: params.Maker,
 		Pair: params.Pair, BaseTick: base, Bids: bids, Asks: asks,
-		UpdatedAt: params.UpdatedAt, MajorVersion: params.MajorVersion,
+		TargetBlock: params.TargetBlock, UpdatedAt: params.UpdatedAt, MajorVersion: params.MajorVersion,
 		MinorVersion: params.MinorVersion, CodecVersion: frame.CodecVersion,
 	}, nil
 }

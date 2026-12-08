@@ -7,7 +7,7 @@ Read the [Go SDK documentation](https://docs.takapu.org/build/go-sdk/go-sdk) for
 ## Features
 
 - [Maker](pkg/maker/doc.go): quote publishing over WebSocket with reconnection
-- [Router](pkg/router/doc.go): frame subscriptions over WebSocket with reconnection and local quote calculation
+- [Router](pkg/router/router.go): frame subscriptions over WebSocket with reconnection and local quote calculation
 - [Listing](pkg/listing/doc.go): supported chains and pair discovery through the public HTTP API
 - [Frame](pkg/frame/frame.go): integer order books and EIP-712 signing
 - [Protocol](pkg/protocol/doc.go): swap simulation, approvals, transactions, and receipt parsing

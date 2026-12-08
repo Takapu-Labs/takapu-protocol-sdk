@@ -79,7 +79,8 @@ func EncodeSwapCall(method SwapMethod, params SwapParams) ([]byte, error) {
 
 // SimulateSwap calls the real swap using the payer's actual balance/allowance.
 // Returned AmountOut is already net of fees and decay. A nil blockNumber selects
-// the latest block. Simulation is not a fill.
+// the latest block. At a block below an update's target, the contract skips
+// that update and attempts the swap against the stored book.
 func (c *Client) SimulateSwap(ctx context.Context, from common.Address, method SwapMethod, params SwapParams, blockNumber *big.Int) (SwapResult, error) {
 	if err := validateBlock(ctx, blockNumber); err != nil {
 		return SwapResult{}, err

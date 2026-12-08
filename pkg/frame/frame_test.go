@@ -35,7 +35,7 @@ const (
 var expectedSigner = common.HexToAddress("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
 
 func spec() frame.FrameSpec {
-	return frame.FrameSpec{ChainID: 1, Protocol: common.HexToAddress("0x1111111111111111111111111111111111111111"), Maker: common.HexToAddress("0x2222222222222222222222222222222222222222"), Pair: frame.PairParams{PairID: 7, BaseToken: common.HexToAddress("0x0000000000000000000000000000000000000001"), QuoteToken: common.HexToAddress("0x0000000000000000000000000000000000000002"), PriceTickSize: big.NewInt(1e18), LotSize: big.NewInt(1)}, BaseTick: 500, Bids: []frame.Level{{Offset: 2, QtyLots: 100}}, Asks: []frame.Level{{Offset: 3, QtyLots: 50}}, UpdatedAt: 1000, MajorVersion: 1, CodecVersion: 1}
+	return frame.FrameSpec{ChainID: 1, Protocol: common.HexToAddress("0x1111111111111111111111111111111111111111"), Maker: common.HexToAddress("0x2222222222222222222222222222222222222222"), Pair: frame.PairParams{PairID: 7, BaseToken: common.HexToAddress("0x0000000000000000000000000000000000000001"), QuoteToken: common.HexToAddress("0x0000000000000000000000000000000000000002"), PriceTickSize: big.NewInt(1e18), LotSize: big.NewInt(1)}, BaseTick: 500, Bids: []frame.Level{{Offset: 2, QtyLots: 100}}, Asks: []frame.Level{{Offset: 3, QtyLots: 50}}, TargetBlock: 1000, UpdatedAt: 1_700_000_000, MajorVersion: 1, CodecVersion: 1}
 }
 
 func mustPrepare(t *testing.T, s frame.FrameSpec) *frame.PreparedFrame {
@@ -95,8 +95,8 @@ func TestIndependentSolidityEncodingAndSigningVector(t *testing.T) {
 	if !bytes.Equal(f.Signature, common.FromHex(signatureHex)) {
 		t.Fatalf("signature %x", f.Signature)
 	}
-	if f.MakerAddr != spec().Maker.Hex() {
-		t.Fatal("market frame MakerAddr must match the maker address")
+	if f.UpdatedAt != spec().UpdatedAt || f.MakerAddr != spec().Maker.Hex() {
+		t.Fatal("market frame publication time or maker address changed")
 	}
 	if f.Bids[0].Price != "498" || f.Bids[0].Amount != "100" || f.Asks[0].Price != "503" || f.Asks[0].Amount != "50" {
 		t.Fatalf("unexpected presentation: %v", f)
@@ -136,11 +136,13 @@ func TestPrepareSigningPayloadMatchesPreparedFrame(t *testing.T) {
 			if name == "bid-only" || name == "empty" {
 				s.Asks = nil
 			}
+			want := mustPrepare(t, s).SigningPayload()
+			s.UpdatedAt = 0 // Only WebSocket publication needs this timestamp.
 			payload, err := frame.PrepareSigningPayload(s)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if want := mustPrepare(t, s).SigningPayload(); payload != want {
+			if payload != want {
 				t.Fatalf("signing payload differs from prepared frame: got %+v, want %+v", payload, want)
 			}
 			signed, err := frame.SignFrame(context.Background(), payload.Domain, payload.Maker, payload.Frame, signer(t))
@@ -355,12 +357,12 @@ func TestEmptySingleSidedAndBoundaryBooks(t *testing.T) {
 		t.Fatal("five levels did not roundtrip")
 	}
 	s = spec()
-	s.UpdatedAt = ^uint32(0)
+	s.TargetBlock = ^uint32(0)
 	s.MajorVersion = ^uint32(0)
 	s.MinorVersion = 255
 	s.Pair.PairID = ^uint32(0)
 	h := frame.DecodeHeader(mustPrepare(t, s).SigningPayload().Frame)
-	if h.UpdatedAt != s.UpdatedAt || h.MajorVersion != s.MajorVersion || h.MinorVersion != s.MinorVersion || h.PairID != s.Pair.PairID {
+	if h.TargetBlock != s.TargetBlock || h.MajorVersion != s.MajorVersion || h.MinorVersion != s.MinorVersion || h.PairID != s.Pair.PairID {
 		t.Fatal("maximum header fields did not roundtrip")
 	}
 }
@@ -406,7 +408,8 @@ func TestContractCanonicalBitAndLadderRules(t *testing.T) {
 			f.Header[21] = 0
 			f.Header[22] = 0
 		},
-		"zero pair": func(f *frame.CompactFrame) { clear(f.Header[16:20]) },
+		"zero pair":         func(f *frame.CompactFrame) { clear(f.Header[16:20]) },
+		"zero target block": func(f *frame.CompactFrame) { clear(f.Header[28:32]) },
 		"bid price zero": func(f *frame.CompactFrame) {
 			f.BidLevels[27] = 1
 			f.BidLevels[28] = 244

@@ -104,7 +104,7 @@ func main() {
 			return err
 		}
 		cfg.logf("RPC", "chain ID=%d; network verified", cfg.ChainID)
-		state, err := loadState(ctx, rpc, cfg)
+		state, err := loadState(ctx, rpc, contract, cfg)
 		if err != nil {
 			return err
 		}

@@ -137,7 +137,7 @@ func VerifySignature(domain SigningDomain, value SignedFrame, expectedSigner com
 
 // SignFrame signs a validated calldata frame, validates the recovered signer,
 // and returns a signature with v=27/28. Storage frames with filled counters or
-// writtenAt set are rejected. The signer owns any private-key handling.
+// landedBlock set are rejected. The signer owns any private-key handling.
 func SignFrame(ctx context.Context, domain SigningDomain, maker common.Address, value CompactFrame, signer Signer) (SignedFrame, error) {
 	if ctx == nil {
 		return SignedFrame{}, errors.New("frame: context is nil")

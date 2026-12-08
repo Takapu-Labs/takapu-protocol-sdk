@@ -77,9 +77,9 @@ func runRPC(ctx context.Context, configPath string, output io.Writer) (err error
 	if head == nil || head.Number == nil {
 		return errors.New("RPC returned a block without a number")
 	}
-	decay, err := client.GlobalDecayConfig(ctx, head.Number)
+	decay, err := client.EffectiveDecayConfig(ctx, cfg.PairID, head.Number)
 	if err != nil {
-		return fmt.Errorf("read global decay configuration: %w", err)
+		return fmt.Errorf("read pair decay configuration: %w", err)
 	}
 	payer := common.HexToAddress(cfg.Payer)
 	// Allowance's SDK API reads latest, so this observation may come from a
@@ -99,10 +99,10 @@ func runRPC(ctx context.Context, configPath string, output io.Writer) (err error
 	}
 
 	_, err = fmt.Fprintf(output,
-		"block=%s decay_start=%ds decay_end=%ds max_age=%ds max_decay=%d ppm\n"+
+		"block=%s decay_start_blocks=%d decay_end_blocks=%d max_age_blocks=%d max_decay=%d ppm\n"+
 			"allowance (latest)=%s input token native units\n"+
 			"%s simulated: spent=%s net_output=%s (token native units)\n",
-		head.Number, decay.DecayStartOffsetSeconds, decay.DecayEndOffsetSeconds, decay.MaxAge, decay.MaxDecayPpm,
+		head.Number, decay.DecayStartBlocks, decay.DecayEndBlocks, decay.MaxAgeBlocks, decay.MaxDecayPpm,
 		allowance, method, result.ActualAmountIn, result.AmountOut)
 	return err
 }

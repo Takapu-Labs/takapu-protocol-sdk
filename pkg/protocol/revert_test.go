@@ -16,6 +16,8 @@ func TestParseMakerReverts(t *testing.T) {
 		"MakerNotContract":    "0x48dea83a",
 		"MakerStateUnchanged": "0x58b2448c",
 		"PayerIsMaker":        "0x263e700d",
+		"TargetBlockInFuture": "0x58968cf0",
+		"TargetBlockTooOld":   "0xc42a0185",
 	} {
 		t.Run(name, func(t *testing.T) {
 			cause := &rpcFailure{message: "execution reverted", data: data}

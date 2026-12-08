@@ -23,9 +23,9 @@
 // revision changes; FrameUpdate carries both identifiers for checking against
 // Router.Status, including updates already received when invalidation occurred.
 //
-// Quote computes an output amount from a caller-owned frame and explicit pair,
-// fee and decay-start settings. It rejects frames past the configured decay start
-// and needs no connection. BuildSwap and BuildSwapExactIn assemble swap parameters
+// Quote computes an output amount locally from a caller-owned frame, pair metadata
+// and pair fees. It accepts frames up to QuoteMaxAgeSeconds old and omits on-chain
+// decay. BuildSwap and BuildSwapExactIn assemble swap parameters
 // and calldata from the original signed update; see examples/router for the full flow.
 //
 // Event or frame-buffer overflow stops the client; Err reports the terminal cause
@@ -84,8 +84,8 @@ var (
 )
 
 var (
-	// ErrExpiredFrame means Quote's frame is past the configured decay start.
-	ErrExpiredFrame = errors.New("router: frame is past the decay start")
+	// ErrExpiredFrame means the frame is older than QuoteMaxAgeSeconds.
+	ErrExpiredFrame = errors.New("router: frame has expired")
 	// ErrFutureFrame means the frame timestamp is later than the evaluation time.
 	ErrFutureFrame = errors.New("router: frame timestamp is in the future")
 	// ErrZeroOutput means the budget and book cannot produce a nonzero net fill.

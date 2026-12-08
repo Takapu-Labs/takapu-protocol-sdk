@@ -24,9 +24,8 @@ type PairConfig struct {
 }
 
 // PairConfig reads a registered pair at one explicit block (nil means latest).
-// Its fee fields are the stored pair settings, regardless of the global fee
-// switch. Use EffectivePairConfig for quotes. It rejects missing or invalid
-// configuration and does not cache the result.
+// Its fee fields determine the pair fee. It rejects missing or invalid
+// configurations and does not cache the result.
 func (c *Client) PairConfig(ctx context.Context, pairID uint32, blockNumber *big.Int) (PairConfig, error) {
 	if err := validateBlock(ctx, blockNumber); err != nil {
 		return PairConfig{}, err
@@ -74,42 +73,8 @@ func (c *Client) PairConfig(ctx context.Context, pairID uint32, blockNumber *big
 	return cfg, nil
 }
 
-// EffectivePairConfig reads the pair settings and global fee switch at the same
-// block. Nil resolves the latest block number once for both reads. FeeRate and
-// FeeToken are zero when global fee collection is disabled; otherwise they are
-// the pair's configured fee. All other pair fields are returned unchanged.
-// No result is cached, and read failures are returned without a fallback.
-func (c *Client) EffectivePairConfig(ctx context.Context, pairID uint32, blockNumber *big.Int) (PairConfig, error) {
-	if err := validateBlock(ctx, blockNumber); err != nil {
-		return PairConfig{}, err
-	}
-	if pairID == 0 {
-		return PairConfig{}, errors.New("protocol: pair ID must be positive")
-	}
-	if blockNumber == nil {
-		number, err := c.rpc.BlockNumber(ctx)
-		if err != nil {
-			return PairConfig{}, fmt.Errorf("protocol: read latest block number: %w", err)
-		}
-		blockNumber = new(big.Int).SetUint64(number)
-	}
-	cfg, err := c.PairConfig(ctx, pairID, blockNumber)
-	if err != nil {
-		return PairConfig{}, err
-	}
-	recipient, err := c.FeeRecipient(ctx, blockNumber)
-	if err != nil {
-		return PairConfig{}, err
-	}
-	if recipient == (common.Address{}) {
-		cfg.FeeToken = common.Address{}
-		cfg.FeeRate = 0
-	}
-	return cfg, nil
-}
-
 // FeeRecipient reads the protocol's global fee recipient at one explicit block
-// (nil means latest). The zero address is valid and disables fee collection.
+// (nil means latest). A zero address means the recipient is unset.
 func (c *Client) FeeRecipient(ctx context.Context, blockNumber *big.Int) (common.Address, error) {
 	if err := validateBlock(ctx, blockNumber); err != nil {
 		return common.Address{}, err
@@ -132,37 +97,55 @@ func (c *Client) FeeRecipient(ctx context.Context, blockNumber *big.Int) (common
 	return values[0].(common.Address), nil
 }
 
-// GlobalDecayConfig reads and validates current configuration at one explicit
-// block (nil means latest), with no cache or fallback configuration.
-func (c *Client) GlobalDecayConfig(ctx context.Context, blockNumber *big.Int) (GlobalDecayConfig, error) {
-	if err := validateBlock(ctx, blockNumber); err != nil {
-		return GlobalDecayConfig{}, err
+// MakerConfig contains the maker's lifecycle cutoff and operator settings.
+type MakerConfig struct {
+	StateChangedBlock  uint32
+	Active             bool
+	CustomDecayEnabled bool
+}
+
+// MakerConfig reads the maker registration at blockNumber (nil means latest).
+func (c *Client) MakerConfig(ctx context.Context, maker common.Address, blockNumber *big.Int) (MakerConfig, error) {
+	var cfg MakerConfig
+	if err := c.readConfig(ctx, blockNumber, &cfg, "makerConfigs", maker); err != nil {
+		return MakerConfig{}, err
 	}
-	data, err := contractABI.Pack("globalDecayConfig")
+	return cfg, nil
+}
+
+// EffectiveDecayConfig reads the curve selected by the contract for pairID
+// at blockNumber (nil means latest). An unset curve returns ErrInvalidDecayConfig.
+func (c *Client) EffectiveDecayConfig(ctx context.Context, pairID uint32, blockNumber *big.Int) (DecayConfig, error) {
+	if pairID == 0 {
+		return DecayConfig{}, errors.New("protocol: pair ID must be positive")
+	}
+	// The function returns a single tuple containing the four config fields.
+	var out struct{ Config DecayConfig }
+	if err := c.readConfig(ctx, blockNumber, &out, "effectiveDecayConfig", pairID); err != nil {
+		return DecayConfig{}, err
+	}
+	if err := out.Config.Validate(); err != nil {
+		return DecayConfig{}, err
+	}
+	return out.Config, nil
+}
+
+func (c *Client) readConfig(ctx context.Context, blockNumber *big.Int, out any, method string, args ...any) error {
+	if err := validateBlock(ctx, blockNumber); err != nil {
+		return err
+	}
+	data, err := contractABI.Pack(method, args...)
 	if err != nil {
-		return GlobalDecayConfig{}, err
+		return err
 	}
 	raw, err := c.rpc.CallContract(ctx, ethereum.CallMsg{To: &c.cfg.Proxy, Data: data}, blockNumber)
 	if err != nil {
-		return GlobalDecayConfig{}, ParseRevert(err)
+		return ParseRevert(err)
 	}
-	values, err := contractABI.Unpack("globalDecayConfig", raw)
-	if err != nil {
-		return GlobalDecayConfig{}, fmt.Errorf("protocol: decode decay configuration: %w", err)
+	if err := contractABI.UnpackIntoInterface(out, method, raw); err != nil {
+		return fmt.Errorf("protocol: decode %s: %w", method, err)
 	}
-	if len(values) != 4 {
-		return GlobalDecayConfig{}, errors.New("protocol: malformed decay configuration")
-	}
-	cfg := GlobalDecayConfig{
-		DecayStartOffsetSeconds: values[0].(uint32),
-		DecayEndOffsetSeconds:   values[1].(uint32),
-		MaxAge:                  values[2].(uint32),
-		MaxDecayPpm:             values[3].(uint32),
-	}
-	if err := cfg.Validate(); err != nil {
-		return GlobalDecayConfig{}, err
-	}
-	return cfg, nil
+	return nil
 }
 
 // Allowance reads the owner's ERC-20 allowance at the latest block, always using

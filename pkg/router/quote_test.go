@@ -34,10 +34,10 @@ func quoteSpec() frame.FrameSpec {
 			QuoteToken:   common.HexToAddress("0x4000000000000000000000000000000000000000"),
 			BaseDecimals: 18, QuoteDecimals: 18, PriceTickSize: big.NewInt(10_000_000_000_000_000), LotSize: big.NewInt(100_000_000_000_000),
 		},
-		BaseTick:  245445,
-		Bids:      []frame.Level{{Offset: 1, QtyLots: 250480}, {Offset: 4, QtyLots: 8149}, {Offset: 13, QtyLots: 2000}, {Offset: 17, QtyLots: 6288}, {Offset: 18, QtyLots: 3118}},
-		Asks:      []frame.Level{{Offset: 0, QtyLots: 19566}, {Offset: 15, QtyLots: 30}, {Offset: 17, QtyLots: 4382}, {Offset: 18, QtyLots: 5935}, {Offset: 21, QtyLots: 9892}},
-		UpdatedAt: uint32(time.Now().Unix()), MajorVersion: 1, CodecVersion: frame.CodecVersion,
+		BaseTick:    245445,
+		Bids:        []frame.Level{{Offset: 1, QtyLots: 250480}, {Offset: 4, QtyLots: 8149}, {Offset: 13, QtyLots: 2000}, {Offset: 17, QtyLots: 6288}, {Offset: 18, QtyLots: 3118}},
+		Asks:        []frame.Level{{Offset: 0, QtyLots: 19566}, {Offset: 15, QtyLots: 30}, {Offset: 17, QtyLots: 4382}, {Offset: 18, QtyLots: 5935}, {Offset: 21, QtyLots: 9892}},
+		TargetBlock: 101, UpdatedAt: uint32(time.Now().Unix()), MajorVersion: 1, CodecVersion: frame.CodecVersion,
 	}
 }
 
@@ -51,7 +51,7 @@ func quoteFrame(t testing.TB, spec frame.FrameSpec) (*pb.MarketFrame, router.Quo
 	if err != nil {
 		t.Fatal(err)
 	}
-	return value, router.QuoteConfig{Pair: spec.Pair, DecayStartOffsetSeconds: 10}
+	return value, router.QuoteConfig{Pair: spec.Pair}
 }
 
 func BenchmarkQuote(b *testing.B) {
@@ -66,7 +66,6 @@ func BenchmarkQuote(b *testing.B) {
 	} {
 		b.Run(test.name, func(b *testing.B) {
 			value, cfg := quoteFrame(b, quoteSpec())
-			cfg.DecayStartOffsetSeconds = math.MaxUint32 // Allow arbitrary benchmark durations.
 			tokenIn, tokenOut := cfg.Pair.BaseToken, cfg.Pair.QuoteToken
 			if test.buy {
 				tokenIn, tokenOut = tokenOut, tokenIn
@@ -74,6 +73,7 @@ func BenchmarkQuote(b *testing.B) {
 			amount := quoteInt(test.amount)
 			b.ReportAllocs()
 			for b.Loop() {
+				value.UpdatedAt = uint32(time.Now().Unix())
 				if _, err := router.Quote(value, tokenIn, tokenOut, amount, cfg); err != nil {
 					b.Fatal(err)
 				}
@@ -328,7 +328,7 @@ func TestQuoteUsesDecodedFields(t *testing.T) {
 	spec.UpdatedAt -= 100
 	value, cfg := quoteFrame(t, spec)
 	// Only the readable fields determine the quote, including its age and depth.
-	// The signed frame still contains the original timestamp, prices and amounts.
+	// The signed words still contain the original target block, prices and amounts.
 	value.UpdatedAt = uint32(time.Now().Unix())
 	value.Bids = []*pb.PriceLevel{{Price: "2000", Amount: "0.0002"}}
 	value.Asks = []*pb.PriceLevel{{Price: "2500", Amount: "0.0003"}}
@@ -346,7 +346,7 @@ func TestQuoteUsesDecodedFields(t *testing.T) {
 		}
 	}
 	// Expiration is checked before parsing any book levels.
-	value.UpdatedAt = uint32(time.Now().Unix()) - cfg.DecayStartOffsetSeconds - 1
+	value.UpdatedAt = uint32(time.Now().Unix()) - router.QuoteMaxAgeSeconds - 1
 	value.Bids[0] = nil
 	if _, err := router.Quote(value, cfg.Pair.BaseToken, cfg.Pair.QuoteToken, cfg.Pair.LotSize, cfg); !errors.Is(err, router.ErrExpiredFrame) {
 		t.Fatalf("expired decoded frame: %v", err)

@@ -397,7 +397,7 @@ func (x *CompactFrame) GetAskLevels() []byte {
 // from frame.header when validating them. The majorVersion and minorVersion
 // values also remain in frame.header and are decoded there for version checks.
 //
-// The contract sets bidFilledLots, askFilledLots, and writtenAt when frames are
+// The contract sets bidFilledLots, askFilledLots, and landedBlock when frames are
 // written or trades execute on-chain. These fields are zero in signed calldata
 // and are not forwarded separately. Filled-lot counters persist within a major
 // version, so Maker must account for on-chain fills before declaring executable
@@ -408,9 +408,8 @@ type MarketFrame struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	// Must match updatedAt in frame.header. Router combines this timestamp with
-	// the current time and global decay parameters obtained separately from
-	// pair metadata to calculate current decayed prices.
+	// Maker publication time in Unix seconds. Router uses this for local quote
+	// freshness.
 	UpdatedAt uint32 `protobuf:"varint,1,opt,name=updatedAt,proto3" json:"updatedAt,omitempty"`
 	// pairId must match the uint32 pairId encoded in frame.header.
 	Pair *PairKey `protobuf:"bytes,2,opt,name=pair,proto3" json:"pair,omitempty"`
@@ -525,11 +524,9 @@ type MakerEnvelope struct {
 
 	Type MakerMessageType `protobuf:"varint,1,opt,name=type,proto3,enum=marketstream.v1.MakerMessageType" json:"type,omitempty"`
 	// Unix milliseconds when Maker or Marketstream sent this message. Used only
-	// for observation and logging. Freshness validation uses MarketFrame.updatedAt
-	// and the global maxAge parameter instead.
+	// for observation and logging. MarketFrame.updatedAt records publication time.
 	Timestamp int64 `protobuf:"varint,2,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	// Types that are assignable to Payload:
-	//
 	//	*MakerEnvelope_FramePush
 	//	*MakerEnvelope_FrameAck
 	//	*MakerEnvelope_Heartbeat
@@ -815,7 +812,6 @@ type RouterEnvelope struct {
 	// Used only for observation and logging, as in MakerEnvelope.timestamp.
 	Timestamp int64 `protobuf:"varint,2,opt,name=timestamp,proto3" json:"timestamp,omitempty"`
 	// Types that are assignable to Payload:
-	//
 	//	*RouterEnvelope_Subscribe
 	//	*RouterEnvelope_SubscribeAck
 	//	*RouterEnvelope_Update
