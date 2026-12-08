@@ -1,7 +1,6 @@
-GOLANGCI_LINT_VERSION := v2.13.2
+GOLANGCI_LINT_VERSION := v2.15.0
 GOLANGCI_LINT := $(CURDIR)/.bin/$(GOLANGCI_LINT_VERSION)/golangci-lint
-GOVULNCHECK_VERSION := v1.8.0
-GOVULNCHECK := $(CURDIR)/.bin/$(GOVULNCHECK_VERSION)/govulncheck
+GOVULNCHECK_VERSION := v1.10.0
 
 .PHONY: test vet build fmt lint lint-install vuln check example generate generate-check
 
@@ -23,11 +22,8 @@ lint: $(GOLANGCI_LINT)
 
 lint-install: $(GOLANGCI_LINT)
 
-vuln: $(GOVULNCHECK)
-	"$(GOVULNCHECK)" ./...
-
-$(GOVULNCHECK):
-	GOBIN="$(@D)" go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
+vuln:
+	go run golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
 $(GOLANGCI_LINT):
 	@set -eu; \
