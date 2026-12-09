@@ -14,7 +14,7 @@ var (
 )
 
 // DecayConfig describes the default or pair-specific curve in blocks since the
-// signed target block. MaxDecayPpm is the maximum output haircut in parts per million.
+// signed block. MaxDecayPpm is the maximum output haircut in parts per million.
 type DecayConfig struct {
 	DecayStartBlocks uint32
 	DecayEndBlocks   uint32
@@ -32,14 +32,14 @@ func (c DecayConfig) Validate() error {
 
 // DecayPPM computes the base decay for a stored frame at blockNumber.
 // Age saturates at zero on a reorg. A maker's custom decay can override the result.
-func DecayPPM(targetBlock uint32, blockNumber uint64, cfg DecayConfig) (uint32, error) {
+func DecayPPM(signedBlock uint32, blockNumber uint64, cfg DecayConfig) (uint32, error) {
 	if err := cfg.Validate(); err != nil {
 		return 0, err
 	}
-	if blockNumber <= uint64(targetBlock) {
+	if blockNumber <= uint64(signedBlock) {
 		return 0, nil
 	}
-	age := blockNumber - uint64(targetBlock)
+	age := blockNumber - uint64(signedBlock)
 	if age >= uint64(cfg.MaxAgeBlocks) {
 		return 0, ErrExpiredFrame
 	}

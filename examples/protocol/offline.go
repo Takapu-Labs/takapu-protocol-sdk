@@ -12,7 +12,7 @@ import (
 )
 
 func runOffline() error {
-	// 1. The caller supplies the pair, deployment, book, target block, publication time and version.
+	// 1. The caller supplies the pair, deployment, book, signed block, publication time and version.
 	// This example uses offline fixture values.
 	spec := frame.FrameSpec{
 		ChainID:  56,
@@ -30,7 +30,7 @@ func runOffline() error {
 		BaseTick:     500,
 		Bids:         []frame.Level{{Offset: 2, QtyLots: 100}},
 		Asks:         []frame.Level{{Offset: 3, QtyLots: 50}},
-		TargetBlock:  35_000_001,
+		SignedBlock:  35_000_001,
 		UpdatedAt:    1_700_000_000,
 		MajorVersion: 1,
 		MinorVersion: 0,
@@ -109,7 +109,7 @@ func runOffline() error {
 		MaxAgeBlocks:     20,
 		MaxDecayPpm:      100_000,
 	}
-	decay, err := protocol.DecayPPM(spec.TargetBlock, uint64(spec.TargetBlock)+11, decayConfig)
+	decay, err := protocol.DecayPPM(spec.SignedBlock, uint64(spec.SignedBlock)+11, decayConfig)
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func runOffline() error {
 		return err
 	}
 	fmt.Printf("5. Decay=%d ppm: gross=1000000 deduction=%s remaining=%s (before output fees)\n", decay, deduction, remaining)
-	if _, err := protocol.DecayPPM(spec.TargetBlock, uint64(spec.TargetBlock)+uint64(decayConfig.MaxAgeBlocks), decayConfig); !errors.Is(err, protocol.ErrExpiredFrame) {
+	if _, err := protocol.DecayPPM(spec.SignedBlock, uint64(spec.SignedBlock)+uint64(decayConfig.MaxAgeBlocks), decayConfig); !errors.Is(err, protocol.ErrExpiredFrame) {
 		return fmt.Errorf("expected an expired frame at MaxAgeBlocks, got %v", err)
 	}
 	fmt.Println("   Frame expires at MaxAgeBlocks")

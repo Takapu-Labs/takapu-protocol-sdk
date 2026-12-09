@@ -27,7 +27,7 @@ func TestDecayBoundariesAndRounding(t *testing.T) {
 		}
 	}
 	if got, err := DecayPPM(100, 99, cfg); err != nil || got != 0 {
-		t.Fatalf("reorg below target block: %d, %v", got, err)
+		t.Fatalf("reorg below signed block: %d, %v", got, err)
 	}
 	cfg.MaxDecayPpm = 0
 	if _, err := DecayPPM(100, 120, cfg); !errors.Is(err, ErrExpiredFrame) {
@@ -41,7 +41,7 @@ func TestDecayBoundariesAndRounding(t *testing.T) {
 	}
 }
 
-func TestDecayRejectsInvalidConfigBeforeTargetBlock(t *testing.T) {
+func TestDecayRejectsInvalidConfigBeforeSignedBlock(t *testing.T) {
 	for _, cfg := range []DecayConfig{{}, {10, 10, 20, 1}, {11, 10, 20, 1}, {0, 10, 10, 1}, {0, 10, 20, 1000000}} {
 		if _, err := DecayPPM(100, 0, cfg); !errors.Is(err, ErrInvalidDecayConfig) {
 			t.Fatalf("%+v: %v", cfg, err)

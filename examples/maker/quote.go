@@ -11,26 +11,26 @@ import (
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
-// prepareNextQuote applies the same target block and durable version policy to
+// prepareNextQuote applies the same signed block and durable version policy to
 // WebSocket publishing and direct on-chain submission.
 func prepareNextQuote(ctx context.Context, rpc *ethclient.Client, state chainState, signer localSigner, cfg *config, configPath string, i, count int) (maker.PublishParams, error) {
 	head, err := rpc.BlockNumber(ctx)
 	if err != nil {
 		return maker.PublishParams{}, err
 	}
-	if head >= math.MaxUint32 {
-		return maker.PublishParams{}, errors.New("next target block exceeds uint32")
+	if head > math.MaxUint32 {
+		return maker.PublishParams{}, errors.New("signed block exceeds uint32")
 	}
-	targetBlock := uint32(head + 1)
-	if targetBlock <= state.StateChangedBlock {
-		return maker.PublishParams{}, errors.New("target block must be after maker lifecycle cutoff")
+	signedBlock := uint32(head)
+	if signedBlock <= state.StateChangedBlock {
+		return maker.PublishParams{}, errors.New("signed block must be after maker lifecycle cutoff")
 	}
 	updated := time.Now().Unix()
 	if updated <= 0 || updated > math.MaxUint32 {
 		return maker.PublishParams{}, errors.New("quote timestamp outside uint32 range")
 	}
 	major, minor := cfg.NextVersion.Major, cfg.NextVersion.Minor
-	cfg.logf("quote", "%d/%d: version=(%d,%d), target block=%d, updatedAt=%d", i+1, count, major, minor, targetBlock, updated)
+	cfg.logf("quote", "%d/%d: version=(%d,%d), signed block=%d, updatedAt=%d", i+1, count, major, minor, signedBlock, updated)
 	params := maker.PublishParams{
 		ChainID:      cfg.ChainID,
 		Protocol:     common.HexToAddress(cfg.Protocol),
@@ -38,7 +38,7 @@ func prepareNextQuote(ctx context.Context, rpc *ethclient.Client, state chainSta
 		Pair:         state.Pair,
 		Bids:         cfg.Quote.Bids,
 		Asks:         cfg.Quote.Asks,
-		TargetBlock:  targetBlock,
+		SignedBlock:  signedBlock,
 		UpdatedAt:    uint32(updated),
 		MajorVersion: major,
 		MinorVersion: uint8(minor),

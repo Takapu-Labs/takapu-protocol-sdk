@@ -63,7 +63,7 @@ func TestPrepareNextQuoteWithOnlyBlockNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if params.TargetBlock != 101 {
-		t.Fatalf("target block = %d, want 101", params.TargetBlock)
+	if params.SignedBlock != 100 {
+		t.Fatalf("signed block = %d, want 100", params.SignedBlock)
 	}
 }

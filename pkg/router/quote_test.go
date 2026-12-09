@@ -37,7 +37,7 @@ func quoteSpec() frame.FrameSpec {
 		BaseTick:    245445,
 		Bids:        []frame.Level{{Offset: 1, QtyLots: 250480}, {Offset: 4, QtyLots: 8149}, {Offset: 13, QtyLots: 2000}, {Offset: 17, QtyLots: 6288}, {Offset: 18, QtyLots: 3118}},
 		Asks:        []frame.Level{{Offset: 0, QtyLots: 19566}, {Offset: 15, QtyLots: 30}, {Offset: 17, QtyLots: 4382}, {Offset: 18, QtyLots: 5935}, {Offset: 21, QtyLots: 9892}},
-		TargetBlock: 101, UpdatedAt: uint32(time.Now().Unix()), MajorVersion: 1, CodecVersion: frame.CodecVersion,
+		SignedBlock: 101, UpdatedAt: uint32(time.Now().Unix()), MajorVersion: 1, CodecVersion: frame.CodecVersion,
 	}
 }
 
@@ -328,7 +328,7 @@ func TestQuoteUsesDecodedFields(t *testing.T) {
 	spec.UpdatedAt -= 100
 	value, cfg := quoteFrame(t, spec)
 	// Only the readable fields determine the quote, including its age and depth.
-	// The signed words still contain the original target block, prices and amounts.
+	// The signed words still contain the original signed block, prices and amounts.
 	value.UpdatedAt = uint32(time.Now().Unix())
 	value.Bids = []*pb.PriceLevel{{Price: "2000", Amount: "0.0002"}}
 	value.Asks = []*pb.PriceLevel{{Price: "2500", Amount: "0.0003"}}

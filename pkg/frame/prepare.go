@@ -27,7 +27,7 @@ type PreparedFrame struct {
 
 // PrepareSigningPayload validates and encodes a quote for signing or on-chain
 // submission, without building its decimal presentation. The returned payload
-// is an independent snapshot. Its header includes TargetBlock. UpdatedAt is
+// is an independent snapshot. Its header includes SignedBlock. UpdatedAt is
 // stream metadata and does not enter the digest.
 func PrepareSigningPayload(spec FrameSpec) (Payload, error) {
 	domain := SigningDomain{ChainID: spec.ChainID, Protocol: spec.Protocol}

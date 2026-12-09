@@ -36,7 +36,7 @@ func TestListingRawSizesProduceExactReadableFrame(t *testing.T) {
 		ChainID: testChainID, Protocol: common.HexToAddress("0x3333333333333333333333333333333333333333"),
 		Maker: common.HexToAddress("0x4444444444444444444444444444444444444444"), Pair: params,
 		BaseTick: 1, Bids: []frame.Level{{QtyLots: 1}}, Asks: []frame.Level{{Offset: 1, QtyLots: 2}},
-		TargetBlock: 101, UpdatedAt: 1, MajorVersion: 1, CodecVersion: frame.CodecVersion,
+		SignedBlock: 101, UpdatedAt: 1, MajorVersion: 1, CodecVersion: frame.CodecVersion,
 	})
 	if err != nil {
 		t.Fatal(err)

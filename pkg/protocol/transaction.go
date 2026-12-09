@@ -16,7 +16,7 @@ import (
 // UpdateFrameBySig submits a signed frame to the protocol proxy without changing
 // its bytes. Signatures must use v=27/28. When estimating gas at block H, a
 // target of H+1 passes the future-block check. A later target can cause
-// TargetBlockInFuture. Transaction options and broadcast errors follow the rules of Swap.
+// SignedBlockInFuture. Transaction options and broadcast errors follow the rules of Swap.
 func (c *Client) UpdateFrameBySig(opts *bind.TransactOpts, value frame.SignedFrame) (*types.Transaction, error) {
 	if err := validateSigned(value); err != nil {
 		return nil, err

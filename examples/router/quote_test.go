@@ -114,7 +114,7 @@ func quoteFixture(t *testing.T) (config, router.FrameUpdate, router.QuoteConfig)
 		BaseTick:    2,
 		Bids:        []frame.Level{{Offset: 1, QtyLots: 1000}},
 		Asks:        []frame.Level{{Offset: 1, QtyLots: 1000}},
-		TargetBlock: 101, UpdatedAt: uint32(time.Now().Unix()), MajorVersion: 1, CodecVersion: frame.CodecVersion,
+		SignedBlock: 101, UpdatedAt: uint32(time.Now().Unix()), MajorVersion: 1, CodecVersion: frame.CodecVersion,
 	}
 	prepared, err := frame.Prepare(spec)
 	if err != nil {

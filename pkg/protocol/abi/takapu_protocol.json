@@ -1429,7 +1429,7 @@
         "internalType": "uint8"
       },
       {
-        "name": "targetBlock",
+        "name": "signedBlock",
         "type": "uint32",
         "indexed": false,
         "internalType": "uint32"
@@ -2241,12 +2241,12 @@
   },
   {
     "type": "error",
-    "name": "TargetBlockInFuture",
+    "name": "SignedBlockInFuture",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "TargetBlockTooOld",
+    "name": "SignedBlockTooOld",
     "inputs": []
   },
   {
