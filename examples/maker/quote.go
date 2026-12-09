@@ -11,20 +11,38 @@ import (
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
+// headPollInterval is how often prepareNextQuote rereads the head while it waits
+// for a block after the maker lifecycle cutoff.
+const headPollInterval = 200 * time.Millisecond
+
 // prepareNextQuote applies the same signed block and durable version policy to
 // WebSocket publishing and direct on-chain submission.
 func prepareNextQuote(ctx context.Context, rpc *ethclient.Client, state chainState, signer localSigner, cfg *config, configPath string, i, count int) (maker.PublishParams, error) {
-	head, err := rpc.BlockNumber(ctx)
-	if err != nil {
-		return maker.PublishParams{}, err
+	// The signed block must be after the maker lifecycle cutoff. Right after the
+	// maker is enabled the head is still the cutoff block, so wait for the next one.
+	var head uint64
+	for waiting := false; ; {
+		var err error
+		if head, err = rpc.BlockNumber(ctx); err != nil {
+			return maker.PublishParams{}, err
+		}
+		if head > uint64(state.StateChangedBlock) {
+			break
+		}
+		if !waiting {
+			waiting = true
+			cfg.logf("quote", "Head %d is not after the lifecycle cutoff %d; waiting for the next block", head, state.StateChangedBlock)
+		}
+		select {
+		case <-ctx.Done():
+			return maker.PublishParams{}, ctx.Err()
+		case <-time.After(headPollInterval):
+		}
 	}
 	if head > math.MaxUint32 {
 		return maker.PublishParams{}, errors.New("signed block exceeds uint32")
 	}
 	signedBlock := uint32(head)
-	if signedBlock <= state.StateChangedBlock {
-		return maker.PublishParams{}, errors.New("signed block must be after maker lifecycle cutoff")
-	}
 	updated := time.Now().Unix()
 	if updated <= 0 || updated > math.MaxUint32 {
 		return maker.PublishParams{}, errors.New("quote timestamp outside uint32 range")
