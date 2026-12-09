@@ -4,6 +4,7 @@ import (
 	"math/big"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
@@ -17,6 +18,16 @@ import (
 type headRPCStub struct{}
 
 func (headRPCStub) BlockNumber() hexutil.Uint64 { return 100 }
+
+// advancingHeadRPCStub reports block 100 once and block 101 afterwards.
+type advancingHeadRPCStub struct{ calls atomic.Int32 }
+
+func (s *advancingHeadRPCStub) BlockNumber() hexutil.Uint64 {
+	if s.calls.Add(1) == 1 {
+		return 100
+	}
+	return 101
+}
 
 type inactiveMakerRPCStub struct{}
 
@@ -63,7 +74,21 @@ func TestPrepareNextQuoteWithOnlyBlockNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if params.TargetBlock != 101 {
-		t.Fatalf("target block = %d, want 101", params.TargetBlock)
+	if params.SignedBlock != 100 {
+		t.Fatalf("signed block = %d, want 100", params.SignedBlock)
+	}
+}
+
+func TestPrepareNextQuoteWaitsForBlockAfterLifecycleCutoff(t *testing.T) {
+	stub := &advancingHeadRPCStub{}
+	client := newMakerRPC(t, stub)
+	path := filepath.Join(t.TempDir(), "config.json")
+	// The maker was enabled in block 100, which is still the head on the first read.
+	params, err := prepareNextQuote(t.Context(), client, chainState{StateChangedBlock: 100}, localSigner{}, &config{}, path, 0, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if params.SignedBlock != 101 || stub.calls.Load() != 2 {
+		t.Fatalf("signed block = %d after %d head reads, want 101 after 2", params.SignedBlock, stub.calls.Load())
 	}
 }

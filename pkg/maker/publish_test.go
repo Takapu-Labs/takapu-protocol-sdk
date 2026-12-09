@@ -60,7 +60,7 @@ func quoteParams(t *testing.T) maker.PublishParams {
 		},
 		Bids:        []maker.PriceLevel{{Price: "99.99", Amount: "0.002"}, {Price: "99.98", Amount: "0.003"}},
 		Asks:        []maker.PriceLevel{{Price: "100.01", Amount: "0.004"}, {Price: "100.02", Amount: "0.005"}},
-		TargetBlock: 101, UpdatedAt: 1700000000, MajorVersion: 12, MinorVersion: 34,
+		SignedBlock: 101, UpdatedAt: 1700000000, MajorVersion: 12, MinorVersion: 34,
 		Signer: &quoteSigner{key: key},
 	}
 }
@@ -204,7 +204,7 @@ func TestPublishBuildsAndSignsDecimalQuotes(t *testing.T) {
 				t.Fatal(err)
 			}
 			h := frame.DecodeHeader(signed.Frame)
-			if h.PairID != params.Pair.PairID || h.TargetBlock != params.TargetBlock || wire.UpdatedAt != params.UpdatedAt || h.MajorVersion != params.MajorVersion || h.MinorVersion != params.MinorVersion || h.CodecVersion != frame.CodecVersion {
+			if h.PairID != params.Pair.PairID || h.SignedBlock != params.SignedBlock || wire.UpdatedAt != params.UpdatedAt || h.MajorVersion != params.MajorVersion || h.MinorVersion != params.MinorVersion || h.CodecVersion != frame.CodecVersion {
 				t.Fatalf("unexpected header: %+v", h)
 			}
 			if wire.Pair.ChainId != params.ChainID || wire.Pair.BaseToken != params.Pair.BaseToken.Hex() || wire.Pair.QuoteToken != params.Pair.QuoteToken.Hex() || signed.Maker != params.Maker || wire.Signature[64] < 27 {

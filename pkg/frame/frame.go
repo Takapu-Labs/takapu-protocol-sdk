@@ -24,14 +24,14 @@ type Pair = PairParams
 
 // FrameSpec describes an unsigned quote, including its signing domain and
 // readable pair metadata. Set its CodecVersion field to [CodecVersion]. The
-// caller supplies the target block, quote timestamp and version.
+// caller supplies the signed block, quote timestamp and version.
 type FrameSpec struct {
 	ChainID         uint64
 	Protocol, Maker common.Address
 	Pair            PairParams
 	BaseTick        uint32
 	Bids, Asks      []Level
-	TargetBlock     uint32 // Signed target block, usually the latest block number + 1.
+	SignedBlock     uint32 // Latest block number the maker saw when signing.
 	UpdatedAt       uint32 // Maker publication time in Unix seconds, carried only in MarketFrame.
 	MajorVersion    uint32
 	MinorVersion    uint8

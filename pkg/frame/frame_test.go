@@ -35,7 +35,7 @@ const (
 var expectedSigner = common.HexToAddress("0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266")
 
 func spec() frame.FrameSpec {
-	return frame.FrameSpec{ChainID: 1, Protocol: common.HexToAddress("0x1111111111111111111111111111111111111111"), Maker: common.HexToAddress("0x2222222222222222222222222222222222222222"), Pair: frame.PairParams{PairID: 7, BaseToken: common.HexToAddress("0x0000000000000000000000000000000000000001"), QuoteToken: common.HexToAddress("0x0000000000000000000000000000000000000002"), PriceTickSize: big.NewInt(1e18), LotSize: big.NewInt(1)}, BaseTick: 500, Bids: []frame.Level{{Offset: 2, QtyLots: 100}}, Asks: []frame.Level{{Offset: 3, QtyLots: 50}}, TargetBlock: 1000, UpdatedAt: 1_700_000_000, MajorVersion: 1, CodecVersion: 1}
+	return frame.FrameSpec{ChainID: 1, Protocol: common.HexToAddress("0x1111111111111111111111111111111111111111"), Maker: common.HexToAddress("0x2222222222222222222222222222222222222222"), Pair: frame.PairParams{PairID: 7, BaseToken: common.HexToAddress("0x0000000000000000000000000000000000000001"), QuoteToken: common.HexToAddress("0x0000000000000000000000000000000000000002"), PriceTickSize: big.NewInt(1e18), LotSize: big.NewInt(1)}, BaseTick: 500, Bids: []frame.Level{{Offset: 2, QtyLots: 100}}, Asks: []frame.Level{{Offset: 3, QtyLots: 50}}, SignedBlock: 1000, UpdatedAt: 1_700_000_000, MajorVersion: 1, CodecVersion: 1}
 }
 
 func mustPrepare(t *testing.T, s frame.FrameSpec) *frame.PreparedFrame {
@@ -357,12 +357,12 @@ func TestEmptySingleSidedAndBoundaryBooks(t *testing.T) {
 		t.Fatal("five levels did not roundtrip")
 	}
 	s = spec()
-	s.TargetBlock = ^uint32(0)
+	s.SignedBlock = ^uint32(0)
 	s.MajorVersion = ^uint32(0)
 	s.MinorVersion = 255
 	s.Pair.PairID = ^uint32(0)
 	h := frame.DecodeHeader(mustPrepare(t, s).SigningPayload().Frame)
-	if h.TargetBlock != s.TargetBlock || h.MajorVersion != s.MajorVersion || h.MinorVersion != s.MinorVersion || h.PairID != s.Pair.PairID {
+	if h.SignedBlock != s.SignedBlock || h.MajorVersion != s.MajorVersion || h.MinorVersion != s.MinorVersion || h.PairID != s.Pair.PairID {
 		t.Fatal("maximum header fields did not roundtrip")
 	}
 }
@@ -409,7 +409,7 @@ func TestContractCanonicalBitAndLadderRules(t *testing.T) {
 			f.Header[22] = 0
 		},
 		"zero pair":         func(f *frame.CompactFrame) { clear(f.Header[16:20]) },
-		"zero target block": func(f *frame.CompactFrame) { clear(f.Header[28:32]) },
+		"zero signed block": func(f *frame.CompactFrame) { clear(f.Header[28:32]) },
 		"bid price zero": func(f *frame.CompactFrame) {
 			f.BidLevels[27] = 1
 			f.BidLevels[28] = 244

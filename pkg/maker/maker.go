@@ -41,7 +41,7 @@ func Dial(lifetimeCtx context.Context, cfg MakerConfig) (*Maker, error) {
 // signing) from uncertain delivery. ctx covers signing and the network write.
 // Level amounts are raw depth as described by PriceLevel.Amount; Publish does
 // not adjust them for on-chain fills.
-// The caller owns inventory checks, target blocks, timestamps and version progression, and must
+// The caller owns inventory checks, signed blocks, timestamps and version progression, and must
 // not mutate params while this call is running. Shared signers must be safe for
 // concurrent use. Publish never queries chain state or advances versions.
 func (p *Maker) Publish(ctx context.Context, params PublishParams) error {

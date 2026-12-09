@@ -19,7 +19,7 @@
 // maker lifecycle, minor updates within the same major preserve filled-lot
 // counters, which reduce remaining executable depth; increasing major resets
 // both counters. See PriceLevel.Amount and PublishParams.
-// Callers supply the signed target block and the stream publication time in
+// Callers supply the signed block and the stream publication time in
 // Unix seconds, check inventory and manage version progression.
 // Makers do not replay frames on reconnect.
 //
