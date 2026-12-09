@@ -8,7 +8,6 @@
   ],
   "swap": {
     "chain_id": 56,
-    "rpc_url": "https://bsc-dataseed.bnbchain.org",
     "pair_id": 1,
     "maker": "REPLACE_WITH_MAKER_ADDRESS",
     "protocol": "REPLACE_WITH_PROTOCOL_PROXY_ADDRESS",

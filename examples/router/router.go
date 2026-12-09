@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/router"
-	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/ethclient"
 )
 
 type runOptions struct {
@@ -34,21 +32,19 @@ func run(ctx context.Context, cfg config, options runOptions) (err error) {
 		return err
 	}
 
-	// Pair, fee and decay parameters come from the protocol proxy; token
-	// decimals come from the ERC-20 contracts.
-	// Observation alone needs no RPC.
-	var contract *protocol.Client
-	var rpcClient *ethclient.Client
-	if cfg.Swap != nil {
-		rpcClient, err = ethclient.DialContext(ctx, cfg.Swap.RPCURL)
+	// Load the Listing snapshot before subscribing so every quote is local.
+	// Production integrations should refresh it periodically because pair status and fees can change.
+	var params router.QuoteConfig
+	if s := cfg.Swap; s != nil {
+		client, err := listing.NewClient(listing.Config{APIKey: cfg.APIKey})
 		if err != nil {
 			return err
 		}
-		defer rpcClient.Close()
-		contract, err = protocol.NewClient(ctx, rpcClient, protocol.Config{
-			ChainID: cfg.Swap.ChainID,
-			Proxy:   common.HexToAddress(cfg.Swap.Protocol),
-		})
+		pair, err := client.ListPair(ctx, s.ChainID, s.PairID)
+		if err != nil {
+			return fmt.Errorf("load quote pair from Listing: %w", err)
+		}
+		params, err = quoteConfig(pair)
 		if err != nil {
 			return err
 		}
@@ -152,7 +148,7 @@ func run(ctx context.Context, cfg config, options runOptions) (err error) {
 				}
 			}
 		case <-ticker.C:
-			if err := quotes.observe(ctx, client, cfg, contract, rpcClient); err != nil {
+			if err := quotes.observe(client, cfg, params); err != nil {
 				return err
 			}
 		case <-statusTicker.C:

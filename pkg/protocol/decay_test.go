@@ -8,7 +8,7 @@ import (
 )
 
 func TestDecayBoundariesAndRounding(t *testing.T) {
-	cfg := GlobalDecayConfig{10, 13, 20, 100_000}
+	cfg := DecayConfig{10, 13, 20, 100_000}
 	for _, test := range []struct {
 		age  uint64
 		want uint32
@@ -21,25 +21,28 @@ func TestDecayBoundariesAndRounding(t *testing.T) {
 	for _, test := range []struct {
 		at   uint64
 		want error
-	}{{99, ErrFutureFrame}, {120, ErrExpiredFrame}, {math.MaxUint64, ErrExpiredFrame}} {
+	}{{120, ErrExpiredFrame}, {math.MaxUint64, ErrExpiredFrame}} {
 		if _, err := DecayPPM(100, test.at, cfg); !errors.Is(err, test.want) {
 			t.Fatalf("at %d: %v", test.at, err)
 		}
+	}
+	if got, err := DecayPPM(100, 99, cfg); err != nil || got != 0 {
+		t.Fatalf("reorg below target block: %d, %v", got, err)
 	}
 	cfg.MaxDecayPpm = 0
 	if _, err := DecayPPM(100, 120, cfg); !errors.Is(err, ErrExpiredFrame) {
 		t.Fatal(err)
 	}
-	// Multiplication exceeds uint32; timestamp is also beyond uint32.
-	cfg = GlobalDecayConfig{1, math.MaxUint32 - 1, math.MaxUint32, 999999}
+	// Multiplication exceeds uint32; the evaluation block is also beyond uint32.
+	cfg = DecayConfig{1, math.MaxUint32 - 1, math.MaxUint32, 999999}
 	got, err := DecayPPM(math.MaxUint32, uint64(math.MaxUint32)+uint64(math.MaxUint32)-2, cfg)
 	if err != nil || got != 999998 {
 		t.Fatalf("large interpolation %d %v", got, err)
 	}
 }
 
-func TestDecayRejectsInvalidConfigBeforeTimestamp(t *testing.T) {
-	for _, cfg := range []GlobalDecayConfig{{}, {10, 10, 20, 1}, {11, 10, 20, 1}, {0, 10, 10, 1}, {0, 10, 20, 1000000}} {
+func TestDecayRejectsInvalidConfigBeforeTargetBlock(t *testing.T) {
+	for _, cfg := range []DecayConfig{{}, {10, 10, 20, 1}, {11, 10, 20, 1}, {0, 10, 10, 1}, {0, 10, 20, 1000000}} {
 		if _, err := DecayPPM(100, 0, cfg); !errors.Is(err, ErrInvalidDecayConfig) {
 			t.Fatalf("%+v: %v", cfg, err)
 		}

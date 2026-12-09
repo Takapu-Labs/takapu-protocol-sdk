@@ -27,7 +27,8 @@ type PreparedFrame struct {
 
 // PrepareSigningPayload validates and encodes a quote for signing or on-chain
 // submission, without building its decimal presentation. The returned payload
-// is an independent snapshot and is not subject to readable decimal limits.
+// is an independent snapshot. Its header includes TargetBlock. UpdatedAt is
+// stream metadata and does not enter the digest.
 func PrepareSigningPayload(spec FrameSpec) (Payload, error) {
 	domain := SigningDomain{ChainID: spec.ChainID, Protocol: spec.Protocol}
 	if err := validateDomain(domain); err != nil {
@@ -53,6 +54,9 @@ func PrepareSigningPayload(spec FrameSpec) (Payload, error) {
 
 // Prepare encodes a quote and its exact decimal presentation, without signing.
 func Prepare(spec FrameSpec) (*PreparedFrame, error) {
+	if spec.UpdatedAt == 0 {
+		return nil, errors.New("frame: market frame updatedAt must be positive")
+	}
 	payload, err := PrepareSigningPayload(spec)
 	if err != nil {
 		return nil, err

@@ -54,6 +54,7 @@ func swapFrame(t *testing.T) (*pb.MarketFrame, frame.SigningDomain, common.Addre
 		BaseTick:     500,
 		Bids:         []frame.Level{{Offset: 2, QtyLots: 100}},
 		Asks:         []frame.Level{{Offset: 3, QtyLots: 50}},
+		TargetBlock:  101,
 		UpdatedAt:    1_700_000_000,
 		MajorVersion: 1,
 		CodecVersion: frame.CodecVersion,

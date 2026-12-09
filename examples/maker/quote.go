@@ -3,40 +3,34 @@ package main
 import (
 	"context"
 	"errors"
+	"math"
 	"time"
 
 	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/maker"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
-// prepareNextQuote applies the same timestamp and durable version policy to
+// prepareNextQuote applies the same target block and durable version policy to
 // WebSocket publishing and direct on-chain submission.
-func prepareNextQuote(ctx context.Context, rpc *ethclient.Client, contract *protocol.Client, state chainState, signer localSigner, cfg *config, configPath string, i, count int) (maker.PublishParams, error) {
-	head, err := rpc.HeaderByNumber(ctx, nil)
+func prepareNextQuote(ctx context.Context, rpc *ethclient.Client, state chainState, signer localSigner, cfg *config, configPath string, i, count int) (maker.PublishParams, error) {
+	head, err := rpc.BlockNumber(ctx)
 	if err != nil {
 		return maker.PublishParams{}, err
 	}
-	if head == nil || head.Number == nil || head.Number.Sign() < 0 {
-		return maker.PublishParams{}, errors.New("RPC returned a block without a valid number")
+	if head >= math.MaxUint32 {
+		return maker.PublishParams{}, errors.New("next target block exceeds uint32")
 	}
-	now, updated := uint64(time.Now().Unix()), head.Time
-	if now < updated {
-		updated = now
+	targetBlock := uint32(head + 1)
+	if targetBlock <= state.StateChangedBlock {
+		return maker.PublishParams{}, errors.New("target block must be after maker lifecycle cutoff")
 	}
-	if updated <= state.Cutoff || updated > uint64(^uint32(0)) {
-		return maker.PublishParams{}, errors.New("quote timestamp outside active maker lifecycle or uint32 range")
-	}
-	decay, err := contract.GlobalDecayConfig(ctx, head.Number)
-	if err != nil {
-		return maker.PublishParams{}, err
-	}
-	if _, err := protocol.DecayPPM(uint32(updated), now, decay); err != nil {
-		return maker.PublishParams{}, err
+	updated := time.Now().Unix()
+	if updated <= 0 || updated > math.MaxUint32 {
+		return maker.PublishParams{}, errors.New("quote timestamp outside uint32 range")
 	}
 	major, minor := cfg.NextVersion.Major, cfg.NextVersion.Minor
-	cfg.logf("quote", "%d/%d: version=(%d,%d), block=%s, quote time=%s, age=%ds, maximum valid age=%ds", i+1, count, major, minor, head.Number, time.Unix(int64(updated), 0).Format(time.RFC3339), now-updated, decay.MaxAge)
+	cfg.logf("quote", "%d/%d: version=(%d,%d), target block=%d, updatedAt=%d", i+1, count, major, minor, targetBlock, updated)
 	params := maker.PublishParams{
 		ChainID:      cfg.ChainID,
 		Protocol:     common.HexToAddress(cfg.Protocol),
@@ -44,6 +38,7 @@ func prepareNextQuote(ctx context.Context, rpc *ethclient.Client, contract *prot
 		Pair:         state.Pair,
 		Bids:         cfg.Quote.Bids,
 		Asks:         cfg.Quote.Asks,
+		TargetBlock:  targetBlock,
 		UpdatedAt:    uint32(updated),
 		MajorVersion: major,
 		MinorVersion: uint8(minor),

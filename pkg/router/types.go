@@ -34,27 +34,20 @@ type ListingConfig = stream.ListingConfig
 // RouterConfig configures subscriptions and the frame delivery buffer.
 type RouterConfig = stream.RouterConfig
 
-// QuoteConfig supplies pair metadata, effective fees and the decay start for
+// QuoteConfig supplies pair metadata and the pair fee for
 // local quotes; BuildSwap and BuildSwapExactIn do not use it. Matching fills
 // fractional lots in native base units, so Pair.LotSize and Pair.PriceTickSize are
 // validated as part of the pair configuration but are not used to compute the quote.
 // Pair.BaseDecimals and Pair.QuoteDecimals convert the frame's readable prices and
 // amounts to native units.
-// The listing API's Tax is the same protocol fee described by FeeToken and
-// FeeRatePPM, not an additional deduction. Callers supply current configuration;
-// quoting does not fetch it or retain it. When protocol fee collection is
-// disabled, callers must set both FeeToken and FeeRatePPM to zero.
-// protocol.Client.EffectivePairConfig provides fee fields with this applied.
+// The Listing API's Tax describes the same pair fee. Callers supply current
+// configuration and set both fee fields to zero when the pair fee is disabled.
 type QuoteConfig struct {
 	Pair frame.PairParams
 	// FeeToken is either pair token, or zero when FeeRatePPM is zero.
 	FeeToken common.Address
 	// FeeRatePPM is the effective fee rate, below 1,000,000. Zero disables fees.
 	FeeRatePPM uint32
-	// DecayStartOffsetSeconds is the inclusive maximum age for an undecayed
-	// quote, from protocol.Client.GlobalDecayConfig. Zero permits only frames
-	// whose UpdatedAt equals the current Unix second; there is no default limit.
-	DecayStartOffsetSeconds uint32
 }
 
 // ClientPhase identifies the current connection lifecycle state.

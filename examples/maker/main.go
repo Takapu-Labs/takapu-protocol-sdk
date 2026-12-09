@@ -104,7 +104,7 @@ func main() {
 			return err
 		}
 		cfg.logf("RPC", "chain ID=%d; network verified", cfg.ChainID)
-		state, err := loadState(ctx, rpc, cfg)
+		state, err := loadState(ctx, rpc, contract, cfg)
 		if err != nil {
 			return err
 		}
@@ -117,7 +117,7 @@ func main() {
 		if *onchain {
 			return submitOnChain(ctx, rpc, contract, state, signer, &cfg, path, *count, *interval, *noSend)
 		}
-		return publish(ctx, rpc, contract, state, signer, &cfg, path, *count, *interval, *observe)
+		return publish(ctx, rpc, state, signer, &cfg, path, *count, *interval, *observe)
 	}()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%s [error] %s\n", time.Now().Format("15:04:05.000"), cfg.redact(err))

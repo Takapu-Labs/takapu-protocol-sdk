@@ -19,7 +19,8 @@
 // maker lifecycle, minor updates within the same major preserve filled-lot
 // counters, which reduce remaining executable depth; increasing major resets
 // both counters. See PriceLevel.Amount and PublishParams.
-// Callers own inventory checks, quote timestamps and version progression.
+// Callers supply the signed target block and the stream publication time in
+// Unix seconds, check inventory and manage version progression.
 // Makers do not replay frames on reconnect.
 //
 // Makers normally update quotes through Maker.Publish over WebSocket. Use

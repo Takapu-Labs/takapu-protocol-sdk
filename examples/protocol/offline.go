@@ -12,8 +12,8 @@ import (
 )
 
 func runOffline() error {
-	// 1. The caller supplies the pair, deployment, integer book, time and version.
-	// These addresses and this historical timestamp are offline fixture values.
+	// 1. The caller supplies the pair, deployment, book, target block, publication time and version.
+	// This example uses offline fixture values.
 	spec := frame.FrameSpec{
 		ChainID:  56,
 		Protocol: common.HexToAddress("0x1111111111111111111111111111111111111111"),
@@ -30,6 +30,7 @@ func runOffline() error {
 		BaseTick:     500,
 		Bids:         []frame.Level{{Offset: 2, QtyLots: 100}},
 		Asks:         []frame.Level{{Offset: 3, QtyLots: 50}},
+		TargetBlock:  35_000_001,
 		UpdatedAt:    1_700_000_000,
 		MajorVersion: 1,
 		MinorVersion: 0,
@@ -101,15 +102,14 @@ func runOffline() error {
 		fmt.Printf("4. Changed %s rejected\n", attempt.name)
 	}
 
-	// 5. Decay uses explicit seconds and integer token amounts. This fixture
-	// evaluates the quote 11 seconds after its timestamp, without reading a clock.
-	decayConfig := protocol.GlobalDecayConfig{
-		DecayStartOffsetSeconds: 10,
-		DecayEndOffsetSeconds:   13,
-		MaxAge:                  20,
-		MaxDecayPpm:             100_000,
+	// 5. Evaluate the base decay curve 11 blocks after the signed target.
+	decayConfig := protocol.DecayConfig{
+		DecayStartBlocks: 10,
+		DecayEndBlocks:   13,
+		MaxAgeBlocks:     20,
+		MaxDecayPpm:      100_000,
 	}
-	decay, err := protocol.DecayPPM(spec.UpdatedAt, uint64(spec.UpdatedAt)+11, decayConfig)
+	decay, err := protocol.DecayPPM(spec.TargetBlock, uint64(spec.TargetBlock)+11, decayConfig)
 	if err != nil {
 		return err
 	}
@@ -118,10 +118,10 @@ func runOffline() error {
 		return err
 	}
 	fmt.Printf("5. Decay=%d ppm: gross=1000000 deduction=%s remaining=%s (before output fees)\n", decay, deduction, remaining)
-	if _, err := protocol.DecayPPM(spec.UpdatedAt, uint64(spec.UpdatedAt)+uint64(decayConfig.MaxAge), decayConfig); !errors.Is(err, protocol.ErrExpiredFrame) {
-		return fmt.Errorf("expected an expired frame at MaxAge, got %v", err)
+	if _, err := protocol.DecayPPM(spec.TargetBlock, uint64(spec.TargetBlock)+uint64(decayConfig.MaxAgeBlocks), decayConfig); !errors.Is(err, protocol.ErrExpiredFrame) {
+		return fmt.Errorf("expected an expired frame at MaxAgeBlocks, got %v", err)
 	}
-	fmt.Println("   Quote rejected at MaxAge")
+	fmt.Println("   Frame expires at MaxAgeBlocks")
 
 	// 6. Sell base for quote with the original signed price update. AmountIn is
 	// in base-token units; MinAmountOut is net quote-token units after fees and

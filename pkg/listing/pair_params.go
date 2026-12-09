@@ -10,10 +10,9 @@ import (
 // FrameParams parses raw Listing sizes directly into frame parameters, without
 // rescaling. The returned integers are independent values on every call.
 //
-// This validates static frame metadata only. Callers must check Active, Gray,
-// the chain and protocol deployment, and compare tokens and raw sizes with
-// pairConfigs plus token decimals() before signing or using quotes. Listing
-// results are not an on-chain snapshot.
+// This validates static metadata for local quotes. Callers check Active, Gray,
+// and the chain and deployment. Before signing, verify tokens and raw sizes
+// against pairConfigs and decimals against each token's decimals().
 func (p Pair) FrameParams() (frame.PairParams, error) {
 	tick, err := parseRawSize(p.PriceTickSize, fieldPriceTickSize)
 	if err != nil {

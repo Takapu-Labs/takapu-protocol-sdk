@@ -1,27 +1,19 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"math/big"
-	"net/url"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/frame"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/router"
-	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
-	"github.com/ethereum/go-ethereum/crypto"
-	"github.com/ethereum/go-ethereum/ethclient"
 )
 
-// swapConfig selects a stream and trade. Pair, fee and decay parameters come
-// from the protocol proxy; token decimals come from the ERC-20 contracts.
+// swapConfig selects a stream and trade. Listing supplies the pair metadata and fee.
 // AmountIn uses the input token's native units.
 type swapConfig struct {
 	ChainID     uint64 `json:"chain_id"`
-	RPCURL      string `json:"rpc_url"`
 	PairID      uint32 `json:"pair_id"`
 	Maker       string `json:"maker"`
 	Protocol    string `json:"protocol"`
@@ -46,11 +38,6 @@ func positiveInteger(name, value string, bits int) (*big.Int, error) {
 }
 
 func (s swapConfig) validate() error {
-	endpoint, err := url.Parse(s.RPCURL)
-	if err != nil || endpoint.Hostname() == "" || endpoint.Fragment != "" ||
-		(endpoint.Scheme != "http" && endpoint.Scheme != "https" && endpoint.Scheme != "ws" && endpoint.Scheme != "wss") {
-		return errors.New("swap.rpc_url must be an HTTP(S) or WS(S) URL without a fragment")
-	}
 	if s.ChainID == 0 || s.PairID == 0 || s.SlippageBPS >= 10000 {
 		return errors.New("swap requires positive chain_id/pair_id and slippage_bps below 10000")
 	}
@@ -71,53 +58,17 @@ func (s swapConfig) validate() error {
 	return nil
 }
 
-// loadQuoteConfig reads all settings at one block so the quote uses consistent
-// fees, decay timing and token scales.
-func loadQuoteConfig(ctx context.Context, contract *protocol.Client, rpcClient *ethclient.Client, pairID uint32) (router.QuoteConfig, error) {
-	var params router.QuoteConfig
-	number, err := rpcClient.BlockNumber(ctx)
-	if err != nil {
-		return params, err
-	}
-	block := new(big.Int).SetUint64(number)
-	pair, err := contract.EffectivePairConfig(ctx, pairID, block)
-	if err != nil {
-		return params, err
-	}
+func quoteConfig(pair listing.Pair) (router.QuoteConfig, error) {
 	if !pair.Active {
-		return params, fmt.Errorf("pair %d is inactive", pairID)
+		return router.QuoteConfig{}, fmt.Errorf("pair %d is inactive", pair.PairID)
 	}
-	decay, err := contract.GlobalDecayConfig(ctx, block)
+	metadata, err := pair.FrameParams()
 	if err != nil {
-		return params, err
+		return router.QuoteConfig{}, err
 	}
-	// EffectivePairConfig already applies the protocol's global fee switch.
-	params = router.QuoteConfig{
-		Pair: frame.PairParams{
-			PairID: pairID, BaseToken: pair.BaseToken, QuoteToken: pair.QuoteToken,
-			PriceTickSize: pair.PriceTickSize, LotSize: pair.LotSize,
-		},
-		FeeToken: pair.FeeToken, FeeRatePPM: pair.FeeRate,
-		DecayStartOffsetSeconds: decay.DecayStartOffsetSeconds,
-	}
-	for _, token := range []struct {
-		address  common.Address
-		decimals *uint8
-	}{
-		{pair.BaseToken, &params.Pair.BaseDecimals},
-		{pair.QuoteToken, &params.Pair.QuoteDecimals},
-	} {
-		raw, err := rpcClient.CallContract(ctx, ethereum.CallMsg{
-			To: &token.address, Data: crypto.Keccak256([]byte("decimals()"))[:4],
-		}, block)
-		if err != nil {
-			return router.QuoteConfig{}, fmt.Errorf("token %s decimals: %w", token.address, err)
-		}
-		decimals := new(big.Int).SetBytes(raw)
-		if len(raw) != 32 || decimals.BitLen() > 8 {
-			return router.QuoteConfig{}, fmt.Errorf("token %s decimals: invalid uint8 ABI response", token.address)
-		}
-		*token.decimals = uint8(decimals.Uint64())
+	params := router.QuoteConfig{Pair: metadata}
+	if pair.Tax != nil && pair.Tax.RatePPM > 0 {
+		params.FeeToken, params.FeeRatePPM = pair.Tax.Token, pair.Tax.RatePPM
 	}
 	return params, nil
 }
@@ -130,8 +81,8 @@ func (c config) showSwap(update router.FrameUpdate, params router.QuoteConfig) e
 	}
 	value := update.Frame
 	tokenIn, tokenOut := common.HexToAddress(s.TokenIn), common.HexToAddress(s.TokenOut)
-	// Quote rejects frames older than the protocol's decay start. This is a
-	// local estimate; simulate the swap to check on-chain execution conditions.
+	// Quote checks the publication time and matches the locally held book.
+	// Use protocol.Client.SimulateSwap to confirm the executable amount after decay.
 	amountOut, err := router.Quote(value, tokenIn, tokenOut, amountIn, params)
 	if err != nil {
 		return err

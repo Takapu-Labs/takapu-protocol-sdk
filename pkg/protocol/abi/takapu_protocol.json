@@ -45,7 +45,7 @@
   },
   {
     "type": "function",
-    "name": "MAX_GLOBAL_DECAY_PPM",
+    "name": "MAX_DECAY_PPM",
     "inputs": [],
     "outputs": [
       {
@@ -149,6 +149,88 @@
   },
   {
     "type": "function",
+    "name": "clearPairDecayConfig",
+    "inputs": [
+      {
+        "name": "pairId",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "defaultDecayConfig",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "decayStartBlocks",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "decayEndBlocks",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "maxAgeBlocks",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "maxDecayPpm",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "effectiveDecayConfig",
+    "inputs": [
+      {
+        "name": "pairId",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "tuple",
+        "internalType": "struct ITakapuProtocol.DecayConfig",
+        "components": [
+          {
+            "name": "decayStartBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "decayEndBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxAgeBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxDecayPpm",
+            "type": "uint32",
+            "internalType": "uint32"
+          }
+        ]
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "feeRecipient",
     "inputs": [],
     "outputs": [
@@ -209,34 +291,6 @@
         "name": "",
         "type": "bytes32",
         "internalType": "bytes32"
-      }
-    ],
-    "stateMutability": "view"
-  },
-  {
-    "type": "function",
-    "name": "globalDecayConfig",
-    "inputs": [],
-    "outputs": [
-      {
-        "name": "decayStartOffsetSeconds",
-        "type": "uint32",
-        "internalType": "uint32"
-      },
-      {
-        "name": "decayEndOffsetSeconds",
-        "type": "uint32",
-        "internalType": "uint32"
-      },
-      {
-        "name": "maxAge",
-        "type": "uint32",
-        "internalType": "uint32"
-      },
-      {
-        "name": "maxDecayPpm",
-        "type": "uint32",
-        "internalType": "uint32"
       }
     ],
     "stateMutability": "view"
@@ -308,12 +362,17 @@
     ],
     "outputs": [
       {
-        "name": "stateChangedAt",
+        "name": "stateChangedBlock",
         "type": "uint32",
         "internalType": "uint32"
       },
       {
         "name": "active",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "customDecayEnabled",
         "type": "bool",
         "internalType": "bool"
       }
@@ -403,6 +462,40 @@
   },
   {
     "type": "function",
+    "name": "pairDecayConfigs",
+    "inputs": [
+      {
+        "name": "pairId",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "decayStartBlocks",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "decayEndBlocks",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "maxAgeBlocks",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "maxDecayPpm",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "pause",
     "inputs": [],
     "outputs": [],
@@ -430,6 +523,84 @@
         "name": "",
         "type": "bytes32",
         "internalType": "bytes32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "quote",
+    "inputs": [
+      {
+        "name": "pairId",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "isBuy",
+        "type": "bool",
+        "internalType": "bool"
+      },
+      {
+        "name": "amountIn",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "maker",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "priceUpdates",
+        "type": "tuple[]",
+        "internalType": "struct ITakapuProtocol.SignedFrame[]",
+        "components": [
+          {
+            "name": "frame",
+            "type": "tuple",
+            "internalType": "struct ITakapuProtocol.CompactFrame",
+            "components": [
+              {
+                "name": "header",
+                "type": "bytes32",
+                "internalType": "bytes32"
+              },
+              {
+                "name": "bidLevels",
+                "type": "bytes32",
+                "internalType": "bytes32"
+              },
+              {
+                "name": "askLevels",
+                "type": "bytes32",
+                "internalType": "bytes32"
+              }
+            ]
+          },
+          {
+            "name": "maker",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "signature",
+            "type": "bytes",
+            "internalType": "bytes"
+          }
+        ]
+      }
+    ],
+    "outputs": [
+      {
+        "name": "actualAmountIn",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "amountOut",
+        "type": "uint256",
+        "internalType": "uint256"
       }
     ],
     "stateMutability": "view"
@@ -516,38 +687,25 @@
   },
   {
     "type": "function",
-    "name": "setFeeRecipient",
+    "name": "setDefaultDecay",
     "inputs": [
       {
-        "name": "recipient",
-        "type": "address",
-        "internalType": "address"
-      }
-    ],
-    "outputs": [],
-    "stateMutability": "nonpayable"
-  },
-  {
-    "type": "function",
-    "name": "setGlobalDecay",
-    "inputs": [
-      {
-        "name": "decayConfig",
+        "name": "config",
         "type": "tuple",
-        "internalType": "struct ITakapuProtocol.GlobalDecayConfig",
+        "internalType": "struct ITakapuProtocol.DecayConfig",
         "components": [
           {
-            "name": "decayStartOffsetSeconds",
+            "name": "decayStartBlocks",
             "type": "uint32",
             "internalType": "uint32"
           },
           {
-            "name": "decayEndOffsetSeconds",
+            "name": "decayEndBlocks",
             "type": "uint32",
             "internalType": "uint32"
           },
           {
-            "name": "maxAge",
+            "name": "maxAgeBlocks",
             "type": "uint32",
             "internalType": "uint32"
           },
@@ -557,6 +715,19 @@
             "internalType": "uint32"
           }
         ]
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setFeeRecipient",
+    "inputs": [
+      {
+        "name": "recipient",
+        "type": "address",
+        "internalType": "address"
       }
     ],
     "outputs": [],
@@ -575,6 +746,64 @@
         "name": "active",
         "type": "bool",
         "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setMakerCustomDecay",
+    "inputs": [
+      {
+        "name": "maker",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "enabled",
+        "type": "bool",
+        "internalType": "bool"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
+    "name": "setPairDecayConfig",
+    "inputs": [
+      {
+        "name": "pairId",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "config",
+        "type": "tuple",
+        "internalType": "struct ITakapuProtocol.DecayConfig",
+        "components": [
+          {
+            "name": "decayStartBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "decayEndBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxAgeBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxDecayPpm",
+            "type": "uint32",
+            "internalType": "uint32"
+          }
+        ]
       }
     ],
     "outputs": [],
@@ -1057,6 +1286,41 @@
   },
   {
     "type": "event",
+    "name": "DefaultDecayUpdated",
+    "inputs": [
+      {
+        "name": "config",
+        "type": "tuple",
+        "indexed": false,
+        "internalType": "struct ITakapuProtocol.DecayConfig",
+        "components": [
+          {
+            "name": "decayStartBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "decayEndBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxAgeBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxDecayPpm",
+            "type": "uint32",
+            "internalType": "uint32"
+          }
+        ]
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "ExcessInputCollected",
     "inputs": [
       {
@@ -1165,7 +1429,7 @@
         "internalType": "uint8"
       },
       {
-        "name": "updatedAt",
+        "name": "targetBlock",
         "type": "uint32",
         "indexed": false,
         "internalType": "uint32"
@@ -1193,41 +1457,12 @@
         "type": "address",
         "indexed": false,
         "internalType": "address"
-      }
-    ],
-    "anonymous": false
-  },
-  {
-    "type": "event",
-    "name": "GlobalDecayUpdated",
-    "inputs": [
+      },
       {
-        "name": "decayConfig",
-        "type": "tuple",
+        "name": "landedBlock",
+        "type": "uint32",
         "indexed": false,
-        "internalType": "struct ITakapuProtocol.GlobalDecayConfig",
-        "components": [
-          {
-            "name": "decayStartOffsetSeconds",
-            "type": "uint32",
-            "internalType": "uint32"
-          },
-          {
-            "name": "decayEndOffsetSeconds",
-            "type": "uint32",
-            "internalType": "uint32"
-          },
-          {
-            "name": "maxAge",
-            "type": "uint32",
-            "internalType": "uint32"
-          },
-          {
-            "name": "maxDecayPpm",
-            "type": "uint32",
-            "internalType": "uint32"
-          }
-        ]
+        "internalType": "uint32"
       }
     ],
     "anonymous": false
@@ -1262,10 +1497,29 @@
         "internalType": "bool"
       },
       {
-        "name": "stateChangedAt",
+        "name": "stateChangedBlock",
         "type": "uint32",
         "indexed": false,
         "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "MakerCustomDecayUpdated",
+    "inputs": [
+      {
+        "name": "maker",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "enabled",
+        "type": "bool",
+        "indexed": false,
+        "internalType": "bool"
       }
     ],
     "anonymous": false
@@ -1321,6 +1575,66 @@
         "type": "uint8",
         "indexed": false,
         "internalType": "uint8"
+      },
+      {
+        "name": "decayPpm",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PairDecayCleared",
+    "inputs": [
+      {
+        "name": "pairId",
+        "type": "uint32",
+        "indexed": true,
+        "internalType": "uint32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "PairDecayUpdated",
+    "inputs": [
+      {
+        "name": "pairId",
+        "type": "uint32",
+        "indexed": true,
+        "internalType": "uint32"
+      },
+      {
+        "name": "config",
+        "type": "tuple",
+        "indexed": false,
+        "internalType": "struct ITakapuProtocol.DecayConfig",
+        "components": [
+          {
+            "name": "decayStartBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "decayEndBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxAgeBlocks",
+            "type": "uint32",
+            "internalType": "uint32"
+          },
+          {
+            "name": "maxDecayPpm",
+            "type": "uint32",
+            "internalType": "uint32"
+          }
+        ]
       }
     ],
     "anonymous": false
@@ -1675,11 +1989,6 @@
   },
   {
     "type": "error",
-    "name": "FeeRecipientNotSet",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "FrameExpired",
     "inputs": []
   },
@@ -1842,6 +2151,22 @@
   },
   {
     "type": "error",
+    "name": "SafeCastOverflowedUintDowncast",
+    "inputs": [
+      {
+        "name": "bits",
+        "type": "uint8",
+        "internalType": "uint8"
+      },
+      {
+        "name": "value",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "SafeERC20FailedOperation",
     "inputs": [
       {
@@ -1916,12 +2241,12 @@
   },
   {
     "type": "error",
-    "name": "TimestampTooFarInFuture",
+    "name": "TargetBlockInFuture",
     "inputs": []
   },
   {
     "type": "error",
-    "name": "TimestampTooOld",
+    "name": "TargetBlockTooOld",
     "inputs": []
   },
   {

@@ -17,22 +17,28 @@ func TestQuoteAgeBoundaries(t *testing.T) {
 		PriceTickSize: big.NewInt(1), LotSize: big.NewInt(1),
 	}
 	value := &pb.MarketFrame{
-		UpdatedAt: 1000,
 		Pair: &pb.PairKey{
 			PairId: pair.PairID, BaseToken: pair.BaseToken.Hex(), QuoteToken: pair.QuoteToken.Hex(),
 		},
 	}
-	for _, start := range []uint32{0, 3, 10, math.MaxUint32} {
-		cfg := QuoteConfig{Pair: pair, DecayStartOffsetSeconds: start}
-		for _, age := range []uint64{0, uint64(start), uint64(start) + 1, math.MaxUint64 - uint64(value.UpdatedAt)} {
-			now := uint64(value.UpdatedAt) + age
-			err := validateQuote(value, pair.BaseToken, pair.QuoteToken, pair.LotSize, cfg, now)
-			if age <= uint64(start) && err != nil || age > uint64(start) && !errors.Is(err, ErrExpiredFrame) {
-				t.Fatalf("start %d, age %d: %v", start, age, err)
-			}
-		}
-		if err := validateQuote(value, pair.BaseToken, pair.QuoteToken, pair.LotSize, cfg, uint64(value.UpdatedAt)-1); !errors.Is(err, ErrFutureFrame) {
-			t.Fatalf("future frame: %v", err)
+	for _, tc := range []struct {
+		updatedAt uint32
+		now       uint64
+		want      error
+	}{
+		{1000, 998, ErrFutureFrame},
+		{1000, 999, nil},
+		{1000, 1000, nil},
+		{1000, 1002, nil},
+		{1000, 1003, nil},
+		{1000, 1004, ErrExpiredFrame},
+		{math.MaxUint32, math.MaxUint32 + 3, nil},
+		{math.MaxUint32, math.MaxUint64, ErrExpiredFrame},
+	} {
+		value.UpdatedAt = tc.updatedAt
+		err := validateQuote(value, pair.BaseToken, pair.QuoteToken, pair.LotSize, QuoteConfig{Pair: pair}, tc.now)
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("updatedAt=%d now=%d: got %v, want %v", tc.updatedAt, tc.now, err, tc.want)
 		}
 	}
 }

@@ -55,16 +55,15 @@ message CompactFrame {
 // from frame.header when validating them. The majorVersion and minorVersion
 // values also remain in frame.header and are decoded there for version checks.
 //
-// The contract sets bidFilledLots, askFilledLots, and writtenAt when frames are
+// The contract sets bidFilledLots, askFilledLots, and landedBlock when frames are
 // written or trades execute on-chain. These fields are zero in signed calldata
 // and are not forwarded separately. Filled-lot counters persist within a major
 // version, so Maker must account for on-chain fills before declaring executable
 // depth in bids and asks. Maker tracks fills and manages inventory independently
 // of Marketstream.
 message MarketFrame {
-  // Must match updatedAt in frame.header. Router combines this timestamp with
-  // the current time and global decay parameters obtained separately from
-  // pair metadata to calculate current decayed prices.
+  // Maker publication time in Unix seconds. Router uses this for local quote
+  // freshness.
   uint32 updatedAt = 1;
   // pairId must match the uint32 pairId encoded in frame.header.
   PairKey pair = 2;
@@ -98,8 +97,7 @@ message MarketFrame {
 message MakerEnvelope {
   MakerMessageType type = 1;
   // Unix milliseconds when Maker or Marketstream sent this message. Used only
-  // for observation and logging. Freshness validation uses MarketFrame.updatedAt
-  // and the global maxAge parameter instead.
+  // for observation and logging. MarketFrame.updatedAt records publication time.
   int64 timestamp = 2;
   oneof payload {
     MarketFrame frame_push = 3;

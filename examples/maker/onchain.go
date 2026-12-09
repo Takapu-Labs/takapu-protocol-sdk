@@ -25,7 +25,7 @@ func submitOnChain(ctx context.Context, rpc *ethclient.Client, contract *protoco
 	}
 	cfg.logf("transaction", "Gas payer=%s; frame signer=%s", opts.From, signer.Address())
 	for i := 0; i < count; i++ {
-		params, err := prepareNextQuote(ctx, rpc, contract, state, signer, cfg, configPath, i, count)
+		params, err := prepareNextQuote(ctx, rpc, state, signer, cfg, configPath, i, count)
 		if err != nil {
 			return err
 		}

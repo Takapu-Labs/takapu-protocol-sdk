@@ -25,7 +25,7 @@ func TestSwapReceiptUsesNetSwapEventAndProxy(t *testing.T) {
 	unrelated := *log
 	unrelated.Address = maker
 	makerFill := contractABI.Events["MakerFill"]
-	makerData, err := makerFill.Inputs.NonIndexed().Pack(big.NewInt(99), big.NewInt(97), uint32(7), uint32(12), uint8(2))
+	makerData, err := makerFill.Inputs.NonIndexed().Pack(big.NewInt(99), big.NewInt(97), uint32(7), uint32(12), uint8(2), uint32(3000))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func signedFixture(t *testing.T) frame.SignedFrame {
 	prepared, err := frame.Prepare(frame.FrameSpec{
 		ChainID: 56, Protocol: proxy, Maker: maker,
 		Pair:     frame.PairParams{PairID: 7, BaseToken: token, QuoteToken: recipient, PriceTickSize: big.NewInt(1000000000000000), LotSize: big.NewInt(1)},
-		BaseTick: 100, UpdatedAt: 1000, MajorVersion: 12, MinorVersion: 2, CodecVersion: 1,
+		BaseTick: 100, TargetBlock: 101, UpdatedAt: 1000, MajorVersion: 12, MinorVersion: 2, CodecVersion: 1,
 		Bids: []frame.Level{{Offset: 1, QtyLots: 2}}, Asks: []frame.Level{{Offset: 2, QtyLots: 3}},
 	})
 	if err != nil {

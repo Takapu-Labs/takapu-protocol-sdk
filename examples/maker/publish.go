@@ -7,13 +7,12 @@ import (
 	"time"
 
 	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/maker"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
 // publish owns the WebSocket connection and consumes control events throughout
 // this bounded run. The caller retains ownership of RPC, config and version policy.
-func publish(ctx context.Context, rpc *ethclient.Client, contract *protocol.Client, state chainState, signer localSigner, cfg *config, configPath string, count int, interval, observe time.Duration) (err error) {
+func publish(ctx context.Context, rpc *ethclient.Client, state chainState, signer localSigner, cfg *config, configPath string, count int, interval, observe time.Duration) (err error) {
 	cfg.logf("connection", "Connecting to the Maker WebSocket and authenticating with an API key...")
 	p, err := maker.Dial(ctx, maker.MakerConfig{
 		Connection: maker.ConnectionConfig{
@@ -69,7 +68,7 @@ func publish(ctx context.Context, rpc *ethclient.Client, contract *protocol.Clie
 	}()
 	cfg.logf("connection", "Authenticated; maker_id=%s", p.Status().Identity)
 	for i := 0; i < count; i++ {
-		params, err := prepareNextQuote(ctx, rpc, contract, state, signer, cfg, configPath, i, count)
+		params, err := prepareNextQuote(ctx, rpc, state, signer, cfg, configPath, i, count)
 		if err != nil {
 			return err
 		}

@@ -51,8 +51,8 @@ func (e rpcFailure) ErrorData() any {
 
 type rpcTestAPI struct {
 	chain       hexutil.Big
-	blockNumber func() (hexutil.Uint64, error)
 	call        func(map[string]json.RawMessage, string) (hexutil.Bytes, error)
+	estimateGas func(*string) (hexutil.Uint64, error)
 	sendErr     error
 	receipt     *types.Receipt
 	receiptErr  error
@@ -64,11 +64,13 @@ func (s *rpcTestAPI) ChainId() *hexutil.Big {
 	return &s.chain
 }
 
-func (s *rpcTestAPI) BlockNumber() (hexutil.Uint64, error) {
-	if s.blockNumber == nil {
-		return 0, errors.New("unexpected eth_blockNumber")
+func (s *rpcTestAPI) GetCode(common.Address, string) hexutil.Bytes { return hexutil.Bytes{1} }
+
+func (s *rpcTestAPI) EstimateGas(_ map[string]json.RawMessage, block *string) (hexutil.Uint64, error) {
+	if s.estimateGas == nil {
+		return 0, errors.New("unexpected eth_estimateGas")
 	}
-	return s.blockNumber()
+	return s.estimateGas(block)
 }
 
 func (s *rpcTestAPI) Call(args map[string]json.RawMessage, block string) (hexutil.Bytes, error) {
@@ -177,22 +179,26 @@ func TestRPCReadsSimulationAndReverts(t *testing.T) {
 	ctx := context.Background()
 	api.call = func(args map[string]json.RawMessage, block string) (hexutil.Bytes, error) {
 		_, to, data := decodeCall(t, args)
-		if to != proxy || block != "0x7b" || !bytes.Equal(data, contractABI.Methods["globalDecayConfig"].ID) {
+		want, err := contractABI.Pack("effectiveDecayConfig", uint32(7))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if to != proxy || block != "0x7b" || !bytes.Equal(data, want) {
 			t.Errorf("wrong decay call %s %s %x", to, block, data)
 		}
-		return contractABI.Methods["globalDecayConfig"].Outputs.Pack(uint32(2), uint32(5), uint32(10), uint32(500000))
+		return contractABI.Methods["effectiveDecayConfig"].Outputs.Pack(DecayConfig{2, 5, 10, 500000})
 	}
-	cfg, err := c.GlobalDecayConfig(ctx, big.NewInt(123))
-	if err != nil || cfg.MaxAge != 10 {
+	cfg, err := c.EffectiveDecayConfig(ctx, 7, big.NewInt(123))
+	if err != nil || cfg != (DecayConfig{2, 5, 10, 500000}) {
 		t.Fatalf("%+v %v", cfg, err)
 	}
-	if _, err := c.GlobalDecayConfig(ctx, big.NewInt(-1)); err == nil {
+	if _, err := c.EffectiveDecayConfig(ctx, 7, big.NewInt(-1)); err == nil {
 		t.Fatal("accepted negative block")
 	}
 	api.call = func(args map[string]json.RawMessage, block string) (hexutil.Bytes, error) {
-		return contractABI.Methods["globalDecayConfig"].Outputs.Pack(uint32(0), uint32(0), uint32(0), uint32(0))
+		return contractABI.Methods["effectiveDecayConfig"].Outputs.Pack(DecayConfig{})
 	}
-	if _, err := c.GlobalDecayConfig(ctx, nil); !errors.Is(err, ErrInvalidDecayConfig) {
+	if _, err := c.EffectiveDecayConfig(ctx, 7, nil); !errors.Is(err, ErrInvalidDecayConfig) {
 		t.Fatal(err)
 	}
 	for _, method := range []SwapMethod{MethodSwap, MethodSwapExactIn} {
@@ -281,6 +287,42 @@ func testOpts(t *testing.T) *bind.TransactOpts {
 	opts.GasLimit = 500000
 	opts.Context = context.Background()
 	return opts
+}
+
+func TestTransactionsUseDefaultGasEstimation(t *testing.T) {
+	const estimatedGas = 123456
+	client := newClient(t, &rpcTestAPI{estimateGas: func(block *string) (hexutil.Uint64, error) {
+		if block != nil {
+			return 0, errors.New("expected eth_estimateGas without a block argument")
+		}
+		return estimatedGas, nil
+	}})
+	value := signedFixture(t)
+	withUpdate := swapParams()
+	withUpdate.PriceUpdates = []frame.SignedFrame{value}
+	for _, tc := range []struct {
+		name string
+		sign func(*Client, *bind.TransactOpts) (*types.Transaction, error)
+	}{
+		{"frame update", func(c *Client, o *bind.TransactOpts) (*types.Transaction, error) {
+			return c.UpdateFrameBySig(o, value)
+		}},
+		{"swap with update", func(c *Client, o *bind.TransactOpts) (*types.Transaction, error) {
+			return c.Swap(o, withUpdate)
+		}},
+		{"swap without update", func(c *Client, o *bind.TransactOpts) (*types.Transaction, error) {
+			return c.Swap(o, swapParams())
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := testOpts(t)
+			opts.NoSend, opts.GasLimit = true, 0
+			tx, err := tc.sign(client, opts)
+			if err != nil || tx.Gas() != estimatedGas {
+				t.Fatalf("gas estimate: tx=%v err=%v", tx, err)
+			}
+		})
+	}
 }
 
 func TestTransactionPreservesOptionsAndBroadcastError(t *testing.T) {

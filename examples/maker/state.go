@@ -5,9 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"time"
 
 	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/frame"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
@@ -15,17 +15,17 @@ import (
 )
 
 type chainState struct {
-	Pair         frame.PairParams
-	Cutoff       uint64
-	Block        string
-	FeeToken     common.Address
-	FeeRatePPM   uint64
-	BaseBalance  string
-	QuoteBalance string
+	Pair              frame.PairParams
+	StateChangedBlock uint32
+	Block             string
+	FeeToken          common.Address
+	FeeRatePPM        uint32
+	BaseBalance       string
+	QuoteBalance      string
 }
 
 // loadState reads pair parameters, maker lifecycle and balances at one block.
-func loadState(ctx context.Context, rpc *ethclient.Client, c config) (chainState, error) {
+func loadState(ctx context.Context, rpc *ethclient.Client, contract *protocol.Client, c config) (chainState, error) {
 	var state chainState
 	c.logf("state", "Loading Pair parameters, maker lifecycle and balances at the latest block...")
 	head, err := rpc.HeaderByNumber(ctx, nil)
@@ -46,26 +46,28 @@ func loadState(ctx context.Context, rpc *ethclient.Client, c config) (chainState
 		}
 		return raw, nil
 	}
-	maker, proxy := common.HexToAddress(c.Maker), common.HexToAddress(c.Protocol)
-	raw, err := call(proxy, "makerConfigs(address)", common.LeftPadBytes(maker.Bytes(), 32), 64)
+	maker := common.HexToAddress(c.Maker)
+	makerConfig, err := contract.MakerConfig(ctx, maker, head.Number)
 	if err != nil {
 		return state, err
 	}
-	state.Cutoff = new(big.Int).SetBytes(raw[:32]).Uint64()
-	c.logf("state", "Maker lifecycle cutoff=%s", time.Unix(int64(state.Cutoff), 0).Format(time.RFC3339))
-	raw, err = call(proxy, "pairConfigs(uint32)", common.LeftPadBytes(new(big.Int).SetUint64(uint64(c.Pair.ID)).Bytes(), 32), 224)
+	if !makerConfig.Active {
+		return state, fmt.Errorf("maker %s is inactive", maker.Hex())
+	}
+	state.StateChangedBlock = makerConfig.StateChangedBlock
+	c.logf("state", "Maker lifecycle cutoff block=%d", state.StateChangedBlock)
+	pairConfig, err := contract.PairConfig(ctx, c.Pair.ID, head.Number)
 	if err != nil {
 		return state, err
 	}
-	word := func(i int) []byte { return raw[32*i : 32*(i+1)] }
 	pair := frame.PairParams{
 		PairID:        c.Pair.ID,
-		BaseToken:     common.BytesToAddress(word(0)),
-		QuoteToken:    common.BytesToAddress(word(1)),
-		PriceTickSize: new(big.Int).SetBytes(word(2)),
-		LotSize:       new(big.Int).SetBytes(word(3)),
+		BaseToken:     pairConfig.BaseToken,
+		QuoteToken:    pairConfig.QuoteToken,
+		PriceTickSize: pairConfig.PriceTickSize,
+		LotSize:       pairConfig.LotSize,
 	}
-	state.FeeToken, state.FeeRatePPM = common.BytesToAddress(word(5)), new(big.Int).SetBytes(word(6)).Uint64()
+	state.FeeToken, state.FeeRatePPM = pairConfig.FeeToken, pairConfig.FeeRate
 	for _, token := range []struct {
 		address  common.Address
 		decimals *uint8

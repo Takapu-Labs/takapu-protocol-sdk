@@ -184,7 +184,7 @@ func TestSubmitFrameUpdateBuildsSignsAndBroadcasts(t *testing.T) {
 			}
 			signed := decodeSubmittedFrame(t, sent[0], params, opts.From)
 			wantHeader := frame.Header{
-				PairID: params.Pair.PairID, UpdatedAt: params.UpdatedAt, MajorVersion: params.MajorVersion,
+				PairID: params.Pair.PairID, TargetBlock: params.TargetBlock, MajorVersion: params.MajorVersion,
 				MinorVersion: params.MinorVersion, CodecVersion: frame.CodecVersion, BaseTick: 9999,
 			}
 			wantBids := []frame.Level{{Offset: 0, QtyLots: 2}, {Offset: 1, QtyLots: 3}}

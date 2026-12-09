@@ -8,45 +8,42 @@ import (
 
 var (
 	// ErrInvalidDecayConfig indicates that on-chain decay constraints are violated.
-	ErrInvalidDecayConfig = errors.New("protocol: invalid global decay configuration")
-	// ErrFutureFrame indicates a frame timestamp later than the evaluation time.
-	ErrFutureFrame = errors.New("protocol: frame timestamp is in the future")
+	ErrInvalidDecayConfig = errors.New("protocol: invalid decay configuration")
 	// ErrExpiredFrame indicates a frame whose age has reached the configured limit.
 	ErrExpiredFrame = errors.New("protocol: frame has expired")
 )
 
-// GlobalDecayConfig is the protocol's global frame-age and decay configuration.
-// Offsets and MaxAge are measured in seconds since the frame timestamp;
-// MaxDecayPpm is measured in parts per million.
-type GlobalDecayConfig struct {
-	DecayStartOffsetSeconds uint32
-	DecayEndOffsetSeconds   uint32
-	MaxAge                  uint32
-	MaxDecayPpm             uint32
+// DecayConfig describes the default or pair-specific curve in blocks since the
+// signed target block. MaxDecayPpm is the maximum output haircut in parts per million.
+type DecayConfig struct {
+	DecayStartBlocks uint32
+	DecayEndBlocks   uint32
+	MaxAgeBlocks     uint32
+	MaxDecayPpm      uint32
 }
 
 // Validate checks the exact on-chain configuration constraints.
-func (c GlobalDecayConfig) Validate() error {
-	if c.MaxAge == 0 || c.DecayStartOffsetSeconds >= c.DecayEndOffsetSeconds || c.DecayEndOffsetSeconds >= c.MaxAge || c.MaxDecayPpm >= PPMDenominator {
+func (c DecayConfig) Validate() error {
+	if c.DecayStartBlocks >= c.DecayEndBlocks || c.DecayEndBlocks >= c.MaxAgeBlocks || c.MaxDecayPpm >= PPMDenominator {
 		return ErrInvalidDecayConfig
 	}
 	return nil
 }
 
-// DecayPPM computes floor-linear decay at an explicit Unix timestamp. Even when
-// decay is disabled, future or expired frames are rejected. It reads no clock.
-func DecayPPM(updatedAt uint32, at uint64, cfg GlobalDecayConfig) (uint32, error) {
+// DecayPPM computes the base decay for a stored frame at blockNumber.
+// Age saturates at zero on a reorg. A maker's custom decay can override the result.
+func DecayPPM(targetBlock uint32, blockNumber uint64, cfg DecayConfig) (uint32, error) {
 	if err := cfg.Validate(); err != nil {
 		return 0, err
 	}
-	if at < uint64(updatedAt) {
-		return 0, ErrFutureFrame
+	if blockNumber <= uint64(targetBlock) {
+		return 0, nil
 	}
-	age := at - uint64(updatedAt)
-	if age >= uint64(cfg.MaxAge) {
+	age := blockNumber - uint64(targetBlock)
+	if age >= uint64(cfg.MaxAgeBlocks) {
 		return 0, ErrExpiredFrame
 	}
-	start, end := uint64(cfg.DecayStartOffsetSeconds), uint64(cfg.DecayEndOffsetSeconds)
+	start, end := uint64(cfg.DecayStartBlocks), uint64(cfg.DecayEndBlocks)
 	if age <= start {
 		return 0, nil
 	}

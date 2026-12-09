@@ -114,7 +114,7 @@ func streamFrame(t *testing.T, pairID, updatedAt uint32) *pb.MarketFrame {
 			PriceTickSize: big.NewInt(1e18), LotSize: big.NewInt(1),
 		},
 		BaseTick: 500, Bids: []frame.Level{{Offset: 2, QtyLots: 100}}, Asks: []frame.Level{{Offset: 3, QtyLots: 50}},
-		UpdatedAt: updatedAt, MajorVersion: 1, CodecVersion: frame.CodecVersion,
+		TargetBlock: 101, UpdatedAt: updatedAt, MajorVersion: 1, CodecVersion: frame.CodecVersion,
 	})
 	if err != nil {
 		t.Fatal(err)

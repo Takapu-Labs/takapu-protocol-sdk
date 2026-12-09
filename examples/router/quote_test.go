@@ -14,7 +14,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 )
 
-func TestShowSwapUsesConfiguredDecayStart(t *testing.T) {
+func TestShowSwapUsesFreshFrame(t *testing.T) {
 	cfg, update, pair := quoteFixture(t)
 	logged, err := captureShowSwap(t, cfg, update, pair)
 	if err != nil {
@@ -31,7 +31,7 @@ func TestShowSwapUsesConfiguredDecayStart(t *testing.T) {
 	}
 }
 
-func TestShowSwapUsesReadablePricesAndFetchedScalesAndFees(t *testing.T) {
+func TestShowSwapUsesReadablePricesAndPairMetadata(t *testing.T) {
 	cfg, update, pair := quoteFixture(t)
 	for _, test := range []struct {
 		name                  string
@@ -62,15 +62,15 @@ func TestShowSwapUsesReadablePricesAndFetchedScalesAndFees(t *testing.T) {
 }
 
 func TestShowSwapRejectsExpiredOrMismatchedPair(t *testing.T) {
-	cfg, update, pair := quoteFixture(t)
-	for name, edit := range map[string]func(*router.QuoteConfig){
-		"expired":        func(p *router.QuoteConfig) { p.DecayStartOffsetSeconds = 5 },
-		"token mismatch": func(p *router.QuoteConfig) { p.Pair.BaseToken = common.HexToAddress(cfg.Swap.Recipient) },
-	} {
+	for _, name := range []string{"expired", "token mismatch"} {
 		t.Run(name, func(t *testing.T) {
-			fetched := pair
-			edit(&fetched)
-			logged, err := captureShowSwap(t, cfg, update, fetched)
+			cfg, update, pair := quoteFixture(t)
+			if name == "expired" {
+				update.Frame.UpdatedAt -= 4
+			} else {
+				pair.Pair.BaseToken = common.HexToAddress(cfg.Swap.Recipient)
+			}
+			logged, err := captureShowSwap(t, cfg, update, pair)
 			if err == nil || strings.Contains(logged, "[calldata]") {
 				t.Fatalf("invalid pair produced calldata: err=%v log=%s", err, logged)
 			}
@@ -111,12 +111,10 @@ func quoteFixture(t *testing.T) (config, router.FrameUpdate, router.QuoteConfig)
 			QuoteToken:    common.HexToAddress("0x0000000000000000000000000000000000000002"),
 			PriceTickSize: big.NewInt(1_000_000_000_000_000_000), LotSize: big.NewInt(1),
 		},
-		BaseTick: 2,
-		Bids:     []frame.Level{{Offset: 1, QtyLots: 1000}},
-		Asks:     []frame.Level{{Offset: 1, QtyLots: 1000}},
-		// Leave room on both sides of the five-second rejection and the
-		// configured thirty-second acceptance limits when using wall time.
-		UpdatedAt: uint32(time.Now().Unix() - 8), MajorVersion: 1, CodecVersion: frame.CodecVersion,
+		BaseTick:    2,
+		Bids:        []frame.Level{{Offset: 1, QtyLots: 1000}},
+		Asks:        []frame.Level{{Offset: 1, QtyLots: 1000}},
+		TargetBlock: 101, UpdatedAt: uint32(time.Now().Unix()), MajorVersion: 1, CodecVersion: frame.CodecVersion,
 	}
 	prepared, err := frame.Prepare(spec)
 	if err != nil {
@@ -144,5 +142,5 @@ func quoteFixture(t *testing.T) (config, router.FrameUpdate, router.QuoteConfig)
 	return cfg, router.FrameUpdate{
 		Key:   router.FrameKey{ChainID: spec.ChainID, PairID: spec.Pair.PairID, Maker: spec.Maker},
 		Frame: value, Generation: 1, SubscriptionRevision: 1,
-	}, router.QuoteConfig{Pair: spec.Pair, DecayStartOffsetSeconds: 30}
+	}, router.QuoteConfig{Pair: spec.Pair}
 }
