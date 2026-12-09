@@ -51,6 +51,9 @@ func loadState(ctx context.Context, rpc *ethclient.Client, contract *protocol.Cl
 	if err != nil {
 		return state, err
 	}
+	if !makerConfig.Active {
+		return state, fmt.Errorf("maker %s is inactive", maker.Hex())
+	}
 	state.StateChangedBlock = makerConfig.StateChangedBlock
 	c.logf("state", "Maker lifecycle cutoff block=%d", state.StateChangedBlock)
 	pairConfig, err := contract.PairConfig(ctx, c.Pair.ID, head.Number)

@@ -86,7 +86,7 @@ var (
 var (
 	// ErrExpiredFrame means the frame is older than QuoteMaxAgeSeconds.
 	ErrExpiredFrame = errors.New("router: frame has expired")
-	// ErrFutureFrame means the frame timestamp is later than the evaluation time.
+	// ErrFutureFrame means the frame timestamp is more than QuoteFutureToleranceSeconds ahead of the local clock.
 	ErrFutureFrame = errors.New("router: frame timestamp is in the future")
 	// ErrZeroOutput means the budget and book cannot produce a nonzero net fill.
 	ErrZeroOutput = errors.New("router: quote produces no output")

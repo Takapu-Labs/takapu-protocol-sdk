@@ -33,6 +33,7 @@ func run(ctx context.Context, cfg config, options runOptions) (err error) {
 	}
 
 	// Load the Listing snapshot before subscribing so every quote is local.
+	// Production integrations should refresh it periodically because pair status and fees can change.
 	var params router.QuoteConfig
 	if s := cfg.Swap; s != nil {
 		client, err := listing.NewClient(listing.Config{APIKey: cfg.APIKey})

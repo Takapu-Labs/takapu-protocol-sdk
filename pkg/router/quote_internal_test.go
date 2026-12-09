@@ -26,7 +26,8 @@ func TestQuoteAgeBoundaries(t *testing.T) {
 		now       uint64
 		want      error
 	}{
-		{1000, 999, ErrFutureFrame},
+		{1000, 998, ErrFutureFrame},
+		{1000, 999, nil},
 		{1000, 1000, nil},
 		{1000, 1002, nil},
 		{1000, 1003, nil},

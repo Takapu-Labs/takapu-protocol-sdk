@@ -14,13 +14,19 @@ import (
 
 const (
 	// QuoteMaxAgeSeconds is the inclusive age limit for a local quote, in Unix seconds.
-	QuoteMaxAgeSeconds        = 3
-	quotePPM           uint32 = 1_000_000
+	QuoteMaxAgeSeconds = 3
+	// QuoteFutureToleranceSeconds is how far UpdatedAt may be ahead of the local clock.
+	QuoteFutureToleranceSeconds = 1
+
+	quotePPM uint32 = 1_000_000
 )
 
 // Quote computes net amountOut from MarketFrame's decoded bids or asks.
-// UpdatedAt must be within [now-QuoteMaxAgeSeconds, now] in Unix seconds.
-// Quote samples the local clock once and applies the pair fee without a decay haircut.
+// The result includes the pair fee and is an upper bound before block-based decay.
+// On-chain output can be lower once the frame passes the pair's decay start or
+// when the maker uses custom decay. The decay rate is capped at maxDecayPpm.
+// Quote samples the local clock once. UpdatedAt may be up to QuoteMaxAgeSeconds
+// old or QuoteFutureToleranceSeconds ahead, with age zero for accepted future frames.
 // tokenIn/base sells into bids; tokenIn/quote buys from asks. The pair must match cfg.
 //
 // amountIn is a maximum spend, matching the protocol's native-unit matching: a
@@ -51,10 +57,10 @@ func validateQuote(value *pb.MarketFrame, tokenIn, tokenOut common.Address, amou
 		return errors.New("router: market frame and pair are required")
 	}
 	updatedAt := uint64(value.UpdatedAt)
-	if now < updatedAt {
+	if updatedAt > now && updatedAt-now > QuoteFutureToleranceSeconds {
 		return ErrFutureFrame
 	}
-	if now-updatedAt > QuoteMaxAgeSeconds {
+	if now > updatedAt && now-updatedAt > QuoteMaxAgeSeconds {
 		return ErrExpiredFrame
 	}
 	if amountIn == nil || amountIn.Sign() <= 0 || amountIn.BitLen() > 256 {

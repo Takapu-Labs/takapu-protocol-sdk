@@ -82,6 +82,7 @@ func (c config) showSwap(update router.FrameUpdate, params router.QuoteConfig) e
 	value := update.Frame
 	tokenIn, tokenOut := common.HexToAddress(s.TokenIn), common.HexToAddress(s.TokenOut)
 	// Quote checks the publication time and matches the locally held book.
+	// Use protocol.Client.SimulateSwap to confirm the executable amount after decay.
 	amountOut, err := router.Quote(value, tokenIn, tokenOut, amountIn, params)
 	if err != nil {
 		return err
