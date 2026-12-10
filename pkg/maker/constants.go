@@ -1,6 +1,6 @@
 package maker
 
-import stream "github.com/Takapu-Labs/takapu-protocol-sdk/internal"
+import stream "github.com/Takapu-Labs/takapu-protocol-sdk/v2/internal"
 
 // APIKeyHeader carries the raw API key in WebSocket handshakes.
 const APIKeyHeader = stream.APIKeyHeader

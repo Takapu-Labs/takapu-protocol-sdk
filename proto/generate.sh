@@ -4,7 +4,7 @@ set -eu
 # Keep generation reproducible without depending on a globally installed plugin.
 protoc_version=36.1
 plugin_version=v1.34.2
-module_path=github.com/Takapu-Labs/takapu-protocol-sdk
+module_path=github.com/Takapu-Labs/takapu-protocol-sdk/v2
 schema=marketstream.proto
 output=pkg/types/marketstream.pb.go
 

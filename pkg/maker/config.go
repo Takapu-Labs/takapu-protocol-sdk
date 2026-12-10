@@ -1,6 +1,6 @@
 package maker
 
-import internal "github.com/Takapu-Labs/takapu-protocol-sdk/internal"
+import internal "github.com/Takapu-Labs/takapu-protocol-sdk/v2/internal"
 
 // ReconnectPolicy controls retries after a connection is lost.
 type ReconnectPolicy = internal.ReconnectPolicy

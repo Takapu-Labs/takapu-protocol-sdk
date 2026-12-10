@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/router"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/router"
 )
 
 type runOptions struct {

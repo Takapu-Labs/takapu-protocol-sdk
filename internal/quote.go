@@ -3,7 +3,7 @@ package stream
 import (
 	"fmt"
 
-	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 	"github.com/ethereum/go-ethereum/common"
 )
 

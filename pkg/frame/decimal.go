@@ -5,7 +5,7 @@ import (
 	"math/big"
 	"strings"
 
-	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 )
 
 // The backend accepts at most 64 ASCII characters per price or amount.

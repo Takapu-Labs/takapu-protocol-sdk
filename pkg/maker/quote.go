@@ -6,7 +6,7 @@ import (
 	"math/big"
 	"regexp"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/frame"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/frame"
 )
 
 var quoteDecimalPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?$`)

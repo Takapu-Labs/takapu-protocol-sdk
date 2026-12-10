@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/maker"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/maker"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 )

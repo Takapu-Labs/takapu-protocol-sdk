@@ -1,6 +1,6 @@
 package maker
 
-import stream "github.com/Takapu-Labs/takapu-protocol-sdk/internal"
+import stream "github.com/Takapu-Labs/takapu-protocol-sdk/v2/internal"
 
 // PublishOutcome states whether a failed Publish could have reached the server.
 type PublishOutcome = stream.PublishOutcome

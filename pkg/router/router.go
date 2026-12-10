@@ -38,10 +38,10 @@ import (
 	"errors"
 	"math/big"
 
-	stream "github.com/Takapu-Labs/takapu-protocol-sdk/internal"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
-	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
+	stream "github.com/Takapu-Labs/takapu-protocol-sdk/v2/internal"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/protocol"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 	"github.com/ethereum/go-ethereum/common"
 )
 

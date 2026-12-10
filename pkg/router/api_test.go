@@ -4,10 +4,10 @@ import (
 	"context"
 	"math/big"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/router"
-	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/protocol"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/router"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 	"github.com/ethereum/go-ethereum/common"
 )
 

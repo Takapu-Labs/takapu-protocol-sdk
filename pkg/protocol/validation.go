@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"math/big"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/frame"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/frame"
 	"github.com/ethereum/go-ethereum/common"
 )
 

@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/router"
-	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/router"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 )
 
 func TestApplicationCacheOwnershipAndInvalidation(t *testing.T) {

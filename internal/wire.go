@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )

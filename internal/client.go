@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
 )
 
 // client owns the lifecycle shared by Maker and Router. Methods ending in

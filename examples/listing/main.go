@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
 )
 
 func main() {

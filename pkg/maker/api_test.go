@@ -3,9 +3,9 @@ package maker_test
 import (
 	"context"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/maker"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/maker"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/protocol"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind/v2"
 	"github.com/ethereum/go-ethereum/core/types"
 )

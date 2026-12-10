@@ -1,4 +1,4 @@
-module github.com/Takapu-Labs/takapu-protocol-sdk
+module github.com/Takapu-Labs/takapu-protocol-sdk/v2
 
 go 1.26.11
 

@@ -6,8 +6,8 @@ import (
 	"math/big"
 	"os"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/protocol"
 	"github.com/ethereum/go-ethereum"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"

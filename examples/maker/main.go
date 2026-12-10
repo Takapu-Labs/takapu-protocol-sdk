@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/maker"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/protocol"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/maker"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/protocol"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"

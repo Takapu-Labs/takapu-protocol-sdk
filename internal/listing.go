@@ -3,7 +3,7 @@ package stream
 import (
 	"context"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
 )
 
 func newListingClient(connection ConnectionConfig, cfg ListingConfig) (*listing.Client, error) {

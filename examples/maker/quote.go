@@ -6,7 +6,7 @@ import (
 	"math"
 	"time"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/maker"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/maker"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
 )

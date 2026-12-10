@@ -3,7 +3,7 @@ package main
 import (
 	"context"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/listing"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
 )
 
 // This example selects registered pairs that are active and not gray.

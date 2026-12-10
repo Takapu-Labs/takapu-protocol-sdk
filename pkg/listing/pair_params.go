@@ -4,7 +4,7 @@ import (
 	"math/big"
 	"strings"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/frame"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/frame"
 )
 
 // FrameParams parses raw Listing sizes directly into frame parameters, without

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/frame"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/frame"
 	"github.com/ethereum/go-ethereum/accounts/abi"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"

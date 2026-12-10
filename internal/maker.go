@@ -6,7 +6,7 @@ import (
 	"io"
 	"time"
 
-	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 )
 
 // Maker sends signed market frames and reports asynchronous rejections.

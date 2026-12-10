@@ -1,8 +1,8 @@
 package router
 
 import (
-	stream "github.com/Takapu-Labs/takapu-protocol-sdk/internal"
-	"github.com/Takapu-Labs/takapu-protocol-sdk/pkg/frame"
+	stream "github.com/Takapu-Labs/takapu-protocol-sdk/v2/internal"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/frame"
 	"github.com/ethereum/go-ethereum/common"
 )
 

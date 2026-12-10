@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	pb "github.com/Takapu-Labs/takapu-protocol-sdk/pkg/types"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 	"github.com/gorilla/websocket"
 	"google.golang.org/protobuf/proto"
 )
