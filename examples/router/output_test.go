@@ -39,8 +39,10 @@ func TestQuoteRequestReadsItsPairFromTheCache(t *testing.T) {
 	status := router.ClientStatus{Phase: router.Connected, Generation: 1, SubscriptionRevision: 1}
 	makerA, makerB := common.HexToAddress("0xa"), common.HexToAddress("0xb")
 	for _, key := range []router.FrameKey{
-		{ChainID: 1, PairID: 7, Maker: makerB}, {ChainID: 1, PairID: 7, Maker: makerA},
-		{ChainID: 1, PairID: 8, Maker: makerA}, {ChainID: 2, PairID: 7, Maker: makerA},
+		{ChainID: 1, PairID: 7, Maker: makerB},
+		{ChainID: 1, PairID: 7, Maker: makerA},
+		{ChainID: 1, PairID: 8, Maker: makerA},
+		{ChainID: 2, PairID: 7, Maker: makerA},
 	} {
 		update := router.FrameUpdate{Key: key, Frame: &pb.MarketFrame{}, Generation: 1, SubscriptionRevision: 1}
 		if err := o.accept(update, status, 10); err != nil {
