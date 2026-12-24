@@ -55,7 +55,8 @@ func (o *quoteObserver) accept(update router.FrameUpdate, status router.ClientSt
 	return nil
 }
 
-func (o *quoteObserver) observe(client *router.Router, cfg config, params router.QuoteConfig) error {
+// observe displays every cached frame that changed since the last call.
+func (o *quoteObserver) observe(client *router.Router, cfg config) error {
 	o.sync(client.Status())
 	quotes := make([]router.FrameUpdate, 0, len(o.latest))
 	for _, update := range o.latest {
@@ -93,18 +94,26 @@ func (o *quoteObserver) observe(client *router.Router, cfg config, params router
 		o.seen[quote.Key] = fingerprint
 		cfg.logf("quote", "chain=%d pair=%d maker=%s version=(%d,%d) age=%ds", quote.Key.ChainID, quote.Key.PairID, quote.Key.Maker.Hex(), header.MajorVersion, header.MinorVersion, time.Now().Unix()-int64(quote.Frame.UpdatedAt))
 		cfg.logf("book", "bid=[%s] ask=[%s]; format: price in quote/base × amount in base", book(quote.Frame.Bids), book(quote.Frame.Asks))
-		s := cfg.Swap
-		if s == nil || quote.Key.ChainID != s.ChainID || quote.Key.PairID != s.PairID || quote.Key.Maker != common.HexToAddress(s.Maker) {
-			continue
-		}
-		if !o.current(client.Status(), quote) {
-			continue
-		}
-		if err := cfg.showSwap(quote, params); err != nil {
-			cfg.logf("quote-unavailable", "%v", err)
-		}
 	}
 	return nil
+}
+
+// books returns the cached frames a quote request can use: the current frame
+// of every Maker for the requested pair, or only the Maker the request names.
+func (o *quoteObserver) books(status router.ClientStatus, s swapConfig) []router.FrameUpdate {
+	o.sync(status)
+	var books []router.FrameUpdate
+	for key, update := range o.latest {
+		if key.ChainID != s.ChainID || key.PairID != s.PairID || !o.current(status, update) {
+			continue
+		}
+		if s.Maker != "" && key.Maker != common.HexToAddress(s.Maker) {
+			continue
+		}
+		books = append(books, update)
+	}
+	sort.Slice(books, func(i, j int) bool { return books[i].Key.Maker.Hex() < books[j].Key.Maker.Hex() })
+	return books
 }
 
 func (o *quoteObserver) current(status router.ClientStatus, quote router.FrameUpdate) bool {

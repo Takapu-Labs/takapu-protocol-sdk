@@ -21,7 +21,7 @@ Run from the module root:
 | [Protocol: signing and swaps](examples/protocol) | `go run ./examples/protocol` |
 | [Discover chains and pairs](examples/listing/README.md) | `go run ./examples/listing -config examples/listing/config.local.json` |
 | [Publish quotes](examples/maker) | `go run ./examples/maker -config examples/maker/config.local.json` |
-| [Subscribe to quotes](examples/router) | `go run ./examples/router -config examples/router/config.local.json` |
+| [Subscribe, cache, and quote on request](examples/router) | `go run ./examples/router -config examples/router/config.local.json` |
 
 Protocol runs offline by default, with optional read-only RPC simulation. Copy an example's `config.example.json` to `config.local.json` and fill in credentials and contract settings. Takapu service URLs use SDK defaults; only chain RPC URLs need configuration. The maker example sends real signed quotes and persists the next version in its configuration.
 

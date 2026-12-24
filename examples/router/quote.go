@@ -10,12 +10,14 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 )
 
-// swapConfig selects a stream and trade. Listing supplies the pair metadata and fee.
+// swapConfig is one quote request: the pair, the direction, and the amount.
+// Listing supplies the pair metadata and fee. Maker is optional; leave it empty
+// to quote every Maker's cached book for the pair and use the best one.
 // AmountIn uses the input token's native units.
 type swapConfig struct {
 	ChainID     uint64 `json:"chain_id"`
 	PairID      uint32 `json:"pair_id"`
-	Maker       string `json:"maker"`
+	Maker       string `json:"maker,omitempty"`
 	Protocol    string `json:"protocol"`
 	Recipient   string `json:"recipient"`
 	TokenIn     string `json:"token_in"`
@@ -45,6 +47,9 @@ func (s swapConfig) validate() error {
 		"maker": s.Maker, "protocol": s.Protocol, "recipient": s.Recipient,
 		"token_in": s.TokenIn, "token_out": s.TokenOut,
 	} {
+		if name == "maker" && value == "" {
+			continue
+		}
 		if !common.IsHexAddress(value) || common.HexToAddress(value) == (common.Address{}) {
 			return fmt.Errorf("swap.%s must be a nonzero EVM address", name)
 		}
@@ -73,27 +78,42 @@ func quoteConfig(pair listing.Pair) (router.QuoteConfig, error) {
 	return params, nil
 }
 
-func (c config) showSwap(update router.FrameUpdate, params router.QuoteConfig) error {
+// showSwap answers one quote request from the application's cache. books holds
+// the current frame of each Maker for the requested pair, so the request does
+// not wait for the stream. It quotes every book locally, keeps the largest net
+// output, and builds calldata from that Maker's signed frame.
+func (c config) showSwap(books []router.FrameUpdate, params router.QuoteConfig) error {
 	s := c.Swap
 	amountIn, err := positiveInteger("amount_in", s.AmountIn, 256)
 	if err != nil {
 		return err
 	}
-	value := update.Frame
 	tokenIn, tokenOut := common.HexToAddress(s.TokenIn), common.HexToAddress(s.TokenOut)
-	// Quote checks the publication time and matches the locally held book.
-	// Use protocol.Client.SimulateSwap to confirm the executable amount after decay.
-	amountOut, err := router.Quote(value, tokenIn, tokenOut, amountIn, params)
-	if err != nil {
+	var best router.FrameUpdate
+	var amountOut *big.Int
+	err = errors.New("no frame cached for the requested pair")
+	for _, book := range books {
+		// Quote checks the publication time and matches the locally held book.
+		// Use protocol.Client.SimulateSwap to confirm the executable amount after decay.
+		out, quoteErr := router.Quote(book.Frame, tokenIn, tokenOut, amountIn, params)
+		if quoteErr != nil {
+			err = quoteErr
+			continue
+		}
+		if amountOut == nil || out.Cmp(amountOut) > 0 {
+			best, amountOut = book, out
+		}
+	}
+	if amountOut == nil {
 		return err
 	}
 	minOut := new(big.Int).Mul(amountOut, new(big.Int).SetUint64(uint64(10000-s.SlippageBPS)))
 	minOut.Quo(minOut, big.NewInt(10000))
-	_, calldata, err := router.BuildSwap(value, tokenIn, tokenOut, amountIn, minOut, common.HexToAddress(s.Recipient))
+	_, calldata, err := router.BuildSwap(best.Frame, tokenIn, tokenOut, amountIn, minOut, common.HexToAddress(s.Recipient))
 	if err != nil {
 		return err
 	}
-	c.logf("amount-out", "amount_in_cap=%s amount_out=%s min_amount_out=%s (native token units; partial fills possible)", amountIn, amountOut, minOut)
+	c.logf("amount-out", "maker=%s books=%d amount_in_cap=%s amount_out=%s min_amount_out=%s (native token units; partial fills possible)", best.Key.Maker.Hex(), len(books), amountIn, amountOut, minOut)
 	c.logf("calldata", "chain=%d to=%s data=0x%x", s.ChainID, s.Protocol, calldata)
 	return nil
 }
