@@ -13,6 +13,7 @@ import (
 type runOptions struct {
 	includeTestGray bool
 	poll            time.Duration
+	quoteEvery      time.Duration
 	statusEvery     time.Duration
 	maxCache        int
 	frameBuffer     int
@@ -25,7 +26,8 @@ type subscriptionReply struct {
 }
 
 // run shows the Router lifecycle: connect, replace the subscription, consume
-// frames and control events, cache frames in the application, then close.
+// frames and control events, cache frames in the application, answer quote
+// requests from that cache, then close.
 func run(ctx context.Context, cfg config, options runOptions) (err error) {
 	filters, err := cfg.subscriptionFilters(options.includeTestGray)
 	if err != nil {
@@ -75,7 +77,7 @@ func run(ctx context.Context, cfg config, options runOptions) (err error) {
 		seen:   make(map[router.FrameKey][32]byte),
 	}
 	var frames <-chan router.FrameUpdate
-	// 4. Close the connection and join the subscription goroutine on every exit.
+	// 5. Close the connection and join the subscription goroutine on every exit.
 	defer func() {
 		closeErr := client.Close()
 		if ctx.Err() == nil || !errors.Is(closeErr, ctx.Err()) {
@@ -90,6 +92,14 @@ func run(ctx context.Context, cfg config, options runOptions) (err error) {
 	ticker, statusTicker := time.NewTicker(options.poll), time.NewTicker(options.statusEvery)
 	defer ticker.Stop()
 	defer statusTicker.Stop()
+	// 4. A quote request names its pair and is answered from the cache; it never
+	// waits for the stream. This example repeats the configured request.
+	var requests <-chan time.Time
+	if cfg.Swap != nil {
+		quoteTicker := time.NewTicker(options.quoteEvery)
+		defer quoteTicker.Stop()
+		requests = quoteTicker.C
+	}
 	for {
 		select {
 		case <-ctx.Done():
@@ -148,8 +158,12 @@ func run(ctx context.Context, cfg config, options runOptions) (err error) {
 				}
 			}
 		case <-ticker.C:
-			if err := quotes.observe(client, cfg, params); err != nil {
+			if err := quotes.observe(client, cfg); err != nil {
 				return err
+			}
+		case <-requests:
+			if err := cfg.showSwap(quotes.books(client.Status(), *cfg.Swap), params); err != nil {
+				cfg.logf("quote-unavailable", "%v", err)
 			}
 		case <-statusTicker.C:
 			stats, status := client.Stats(), client.Status()

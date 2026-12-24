@@ -16,6 +16,7 @@ func main() {
 	configPath := flag.String("config", "config.local.json", "Router JSON configuration file")
 	includeGray := flag.Bool("include-test-gray", false, "Legacy option: append the test_gray subscription; use filters in new configurations")
 	poll := flag.Duration("poll", 200*time.Millisecond, "Interval for displaying frames from the application's cache")
+	quoteEvery := flag.Duration("quote-every", 2*time.Second, "Interval between quote requests for the configured swap, answered from the application's cache")
 	statusEvery := flag.Duration("status-every", 10*time.Second, "Interval for logging connection and cache statistics")
 	duration := flag.Duration("duration", 0, "Subscription duration; 0 runs until Ctrl+C")
 	maxCache := flag.Int("max-cached-quotes", 10000, "Maximum number of chain/pair/maker streams in the application's cache")
@@ -24,8 +25,8 @@ func main() {
 
 	var cfg config
 	err := func() error {
-		if *poll <= 0 || *statusEvery <= 0 || *duration < 0 || *maxCache <= 0 || *frameBuffer <= 0 {
-			return errors.New("poll, status-every, max-cached-quotes, and frame-buffer must be positive; duration must not be negative")
+		if *poll <= 0 || *quoteEvery <= 0 || *statusEvery <= 0 || *duration < 0 || *maxCache <= 0 || *frameBuffer <= 0 {
+			return errors.New("poll, quote-every, status-every, max-cached-quotes, and frame-buffer must be positive; duration must not be negative")
 		}
 		file, err := os.Open(*configPath)
 		if err != nil {
@@ -48,10 +49,14 @@ func main() {
 			defer cancel()
 		}
 		cfg.logf("info", "Receiving every frame into an application-owned cache; displaying the latest frames every %s", *poll)
+		if s := cfg.Swap; s != nil {
+			cfg.logf("info", "Answering a quote request for chain %d pair %d from that cache every %s", s.ChainID, s.PairID, *quoteEvery)
+		}
 		cfg.logf("run", "Press Ctrl+C to stop; duration=%s (0 means no time limit)", *duration)
 		return run(ctx, cfg, runOptions{
 			includeTestGray: *includeGray,
 			poll:            *poll,
+			quoteEvery:      *quoteEvery,
 			statusEvery:     *statusEvery,
 			maxCache:        *maxCache,
 			frameBuffer:     *frameBuffer,
