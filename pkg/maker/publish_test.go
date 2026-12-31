@@ -345,3 +345,31 @@ func TestPublishPreservesTransportNotSent(t *testing.T) {
 	}
 	assertNotSent(t, p.Publish(context.Background(), quoteParams(t)), maker.ErrClosed)
 }
+
+func TestOracleDeliveryErrorsBeforeWrite(t *testing.T) {
+	p, _ := captureMaker(t)
+	_, err := p.UpdateOracle(t.Context(), nil)
+	assertNotSent(t, err, nil)
+	req := &pb.OracleUpdate{Seq: 1, Tx: []byte{1}}
+	var missing context.Context
+	_, err = p.UpdateOracle(missing, req)
+	assertNotSent(t, err, nil)
+	_, err = p.UpdateOracleAtGeneration(missing, req, p.Status().Generation)
+	assertNotSent(t, err, nil)
+	ack, timing, err := p.UpdateOracleBefore(missing, req, 0, time.Time{})
+	assertNotSent(t, err, nil)
+	if ack != nil || timing != (maker.OracleTiming{}) || p.Stats().MessagesSent != 0 {
+		t.Fatal("invalid context reached the writer", ack, timing)
+	}
+	_, err = p.UpdateOracleAtGeneration(t.Context(), req, p.Status().Generation+1)
+	assertNotSent(t, err, maker.ErrDisconnected)
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	_, err = p.UpdateOracle(ctx, req)
+	assertNotSent(t, err, context.Canceled)
+	if err := p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = p.UpdateOracle(t.Context(), req)
+	assertNotSent(t, err, maker.ErrClosed)
+}

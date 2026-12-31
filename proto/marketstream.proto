@@ -104,7 +104,55 @@ message MakerEnvelope {
     FrameAck frame_ack = 4;             // Marketstream -> Maker; rejection only.
     Heartbeat heartbeat = 5;
     ConnectionAck connection_ack = 7;
+    OracleUpdate oracle_update = 8;
+    OracleAck oracle_ack = 9;
   }
+}
+
+// OracleUpdate submits a complete price slot or cancels an outstanding
+// candidate for the same stream. The service must support Oracle delivery.
+// A cancellation cannot revoke a transaction already sent to a builder.
+message OracleUpdate {
+  // Nonzero ID assigned by the SDK for reply matching on this connection.
+  // A new connection may reuse the same numeric ID.
+  uint64 requestId = 1;
+  uint64 chainId = 2; // Chain of the Maker contract and signed transaction.
+  bytes maker = 3; // 20-byte Maker contract address.
+  uint32 slotId = 4; // Slot index from 0 through 255.
+  // First 16 bytes of keccak256(abi.encode(uint256 chainId, address maker,
+  // uint8 slotId)). Changing the gas payer or signing key preserves this UUID.
+  bytes uuid = 5;
+  // Positive sequence increasing strictly per UUID across connections.
+  // Each replacement, cancellation or retry consumes a new sequence.
+  uint64 seq = 6;
+  // Signed updatePrices transaction covering every occupied slot position.
+  // Empty bytes request cancellation.
+  bytes tx = 7;
+  // Inclusive Relayer deadline in blocks. For cancellation this requests
+  // coverage through the specified block.
+  uint64 maxBlockNumber = 8;
+}
+
+// OracleAck reports the disposition of one request. An accepted update still
+// needs on-chain confirmation. Retain the transaction hash and payer nonce
+// until the account's execution history has been reconciled.
+message OracleAck {
+  enum Outcome {
+    UNSPECIFIED = 0; // Invalid in a reply.
+    LOCAL_REJECTED = 1; // Marketstream rejected the request before forwarding.
+    RELAYER_REJECTED = 2; // The Relayer declined the request.
+    RELAYER_ACCEPTED = 3; // The Relayer accepted the price or cancellation.
+    RESULT_UNKNOWN = 4; // Delivery may have occurred. Reconcile before retrying.
+  }
+  uint64 requestId = 1; // Echo of OracleUpdate.requestId on this connection.
+  Outcome outcome = 2;
+  string reason = 3; // Diagnostic detail when available.
+  // Effective inclusive barrier for a cancellation. A shorter barrier leaves
+  // part of the requested interval uncovered.
+  uint64 maxBlockNumber = 4;
+  // Relayer head at acceptance. Zero means unknown and cannot establish
+  // timely cancellation. This field does not identify an inclusion block.
+  uint64 acceptedBlockNumber = 5;
 }
 
 enum MakerMessageType {
@@ -113,6 +161,8 @@ enum MakerMessageType {
   MAKER_MESSAGE_TYPE_FRAME_ACK = 2;           // Marketstream -> Maker
   MAKER_MESSAGE_TYPE_HEARTBEAT = 3;           // Bidirectional
   MAKER_MESSAGE_TYPE_CONNECTION_ACK = 5;      // Marketstream -> Maker
+  MAKER_MESSAGE_TYPE_ORACLE_UPDATE = 6;
+  MAKER_MESSAGE_TYPE_ORACLE_ACK = 7;
 }
 
 // Sent only when a frame is rejected. accepted is always false; successful

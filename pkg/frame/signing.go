@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
-	"reflect"
 
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/internal/signature"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/crypto"
 )
@@ -90,93 +90,56 @@ func SigningDigest(domain SigningDomain, maker common.Address, value CompactFram
 // NormalizeSignature copies a canonical low-s 65-byte r||s||v signature and
 // normalizes v=0/1 or 27/28 to 27/28. It does not establish signer identity.
 func NormalizeSignature(sig []byte) ([]byte, error) {
-	if len(sig) != 65 {
-		return nil, errors.New("frame: signature must contain exactly 65 bytes")
-	}
-	out := append([]byte(nil), sig...)
-	switch out[64] {
-	case 27, 28:
-		out[64] -= 27
-	case 0, 1:
-	default:
-		return nil, errors.New("frame: signature recovery ID must be 0/1 or 27/28")
-	}
-	r := new(big.Int).SetBytes(out[:32])
-	s := new(big.Int).SetBytes(out[32:64])
-	if !crypto.ValidateSignatureValues(out[64], r, s, true) {
-		return nil, errors.New("frame: signature r/s are out of range or s is not low")
-	}
-	out[64] += 27
-	return out, nil
+	return signature.Frame.Normalize(sig)
 }
 
 // VerifySignature verifies a canonical quote and its offline signer identity.
 // It does not establish that expectedSigner is currently authorized on-chain.
 func VerifySignature(domain SigningDomain, value SignedFrame, expectedSigner common.Address) error {
-	if expectedSigner == (common.Address{}) {
-		return errors.New("frame: expected signer is zero")
-	}
 	d, err := SigningDigest(domain, value.Maker, value.Frame)
 	if err != nil {
 		return err
 	}
-	sig, err := NormalizeSignature(value.Signature)
-	if err != nil {
-		return err
-	}
-	sig[64] -= 27
-	pub, err := crypto.SigToPub(d[:], sig)
-	if err != nil {
-		return fmt.Errorf("frame: recover signer: %w", err)
-	}
-	if crypto.PubkeyToAddress(*pub) != expectedSigner {
-		return errors.New("frame: recovered signer does not match expected signer")
-	}
-	return nil
+	_, err = signature.Frame.Verify(d, value.Signature, expectedSigner)
+	return err
 }
 
 // SignFrame signs a validated calldata frame, validates the recovered signer,
 // and returns a signature with v=27/28. Storage frames with filled counters or
 // landedBlock set are rejected. The signer owns any private-key handling.
 func SignFrame(ctx context.Context, domain SigningDomain, maker common.Address, value CompactFrame, signer Signer) (SignedFrame, error) {
-	if ctx == nil {
-		return SignedFrame{}, errors.New("frame: context is nil")
-	}
-	if err := ctx.Err(); err != nil {
+	expected, err := signingAddress(ctx, signer)
+	if err != nil {
 		return SignedFrame{}, err
-	}
-	if signer == nil {
-		return SignedFrame{}, errors.New("frame: signer is nil")
-	}
-	rv := reflect.ValueOf(signer)
-	switch rv.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		if rv.IsNil() {
-			return SignedFrame{}, errors.New("frame: signer is nil")
-		}
-	}
-	expected := signer.Address()
-	if expected == (common.Address{}) {
-		return SignedFrame{}, errors.New("frame: signer address is zero")
 	}
 	d, err := SigningDigest(domain, maker, value)
 	if err != nil {
 		return SignedFrame{}, err
 	}
-	sig, err := signer.SignDigest(ctx, d)
+	sig, err := signDigest(ctx, signer, expected, d)
 	if err != nil {
-		return SignedFrame{}, fmt.Errorf("frame: sign digest: %w", err)
+		return SignedFrame{}, err
+	}
+	return SignedFrame{Frame: value, Maker: maker, Signature: sig}, nil
+}
+
+func signingAddress(ctx context.Context, signer Signer) (common.Address, error) {
+	if ctx == nil {
+		return common.Address{}, errors.New("frame: context is nil")
 	}
 	if err := ctx.Err(); err != nil {
-		return SignedFrame{}, err
+		return common.Address{}, err
 	}
-	normalized, err := NormalizeSignature(sig)
+	return signature.Frame.Address(signer)
+}
+
+func signDigest(ctx context.Context, signer Signer, expected common.Address, d common.Hash) ([]byte, error) {
+	sig, err := signer.SignDigest(ctx, d)
 	if err != nil {
-		return SignedFrame{}, err
+		return nil, fmt.Errorf("frame: sign digest: %w", err)
 	}
-	out := SignedFrame{Frame: value, Maker: maker, Signature: normalized}
-	if err := VerifySignature(domain, out, expected); err != nil {
-		return SignedFrame{}, err
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	return out, nil
+	return signature.Frame.Verify(d, sig, expected)
 }

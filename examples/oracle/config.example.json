@@ -1,0 +1,34 @@
+{
+  "ws_url": "wss://api.takapu.org/marketstream/maker",
+  "api_key": "REPLACE_WITH_MAKER_API_KEY",
+  "oracle_rpc": "https://bsc-dataseed.bnbchain.org",
+  "chain_id": 56,
+  "contract": "0x0000000000000000000000000000000000000000",
+  "maker_addr": "0x0000000000000000000000000000000000000000",
+  "start_major": 1,
+  "qty": 10,
+  "schedule": {
+    "epoch_ms": 0,
+    "interval_ms": 450,
+    "cutoff_ms": 200,
+    "buffer_ms": 20,
+    "valid_blocks": 2
+  },
+  "gas_pool": {
+    "size": 8,
+    "min_balance_wei": "10000000000000000",
+    "trust_relayer_deadline": false
+  },
+  "pairs": [
+    {
+      "pair_id": 1,
+      "base_token": "0x0000000000000000000000000000000000000000",
+      "quote_token": "0x0000000000000000000000000000000000000000",
+      "price_tick_size": "100000000000000000000000000",
+      "lot_size": "10000",
+      "base_decimals": 8,
+      "quote_decimals": 18,
+      "group": ""
+    }
+  ]
+}

@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	stream "github.com/Takapu-Labs/takapu-protocol-sdk/v2/internal"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/frame"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/protocol"
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind/v2"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
@@ -56,11 +58,26 @@ func (p *Maker) Publish(ctx context.Context, params PublishParams) error {
 	if err != nil {
 		return fail(err)
 	}
-	value, err := frame.BuildAndSign(ctx, spec, params.Signer)
+	return p.PublishTicks(ctx, spec, params.Signer)
+}
+
+// PublishTicks signs an integer tick/lot snapshot and publishes it with the
+// delivery semantics of [Maker.Publish]. When updating both channels, supply
+// the same base tick as the pair's Oracle position. This call sends only the
+// frame. The caller coordinates versions, inventory and Oracle publication.
+func (p *Maker) PublishTicks(ctx context.Context, spec frame.FrameSpec, signer frame.Signer) error {
+	return p.PublishTicksAtGeneration(ctx, spec, signer, 0)
+}
+
+// PublishTicksAtGeneration publishes one frame on the given connection
+// generation. A mismatch after signing or while queued returns a [PublishError]
+// with outcome [NotSent]. Zero selects the active session after signing.
+func (p *Maker) PublishTicksAtGeneration(ctx context.Context, spec frame.FrameSpec, signer frame.Signer, generation uint64) error {
+	value, err := frame.BuildAndSign(ctx, spec, signer)
 	if err != nil {
-		return fail(err)
+		return &PublishError{Outcome: NotSent, Err: err}
 	}
-	return p.impl.Publish(ctx, value)
+	return p.impl.PublishAtGeneration(ctx, value, generation)
 }
 
 // Next returns the next event, draining buffered events before EOF or a terminal
@@ -173,4 +190,55 @@ func (m *Maker) SubmitFrameUpdate(client *protocol.Client, opts *bind.TransactOp
 		return nil, err
 	}
 	return client.UpdateFrameBySig(opts, value)
+}
+
+// UpdateOracle sends a signed transaction for one complete slot. An empty Tx
+// requests cancellation for the same stream. The caller supplies the stream
+// UUID, sequence and inclusive block deadline. Advance the sequence for each
+// request on that stream, including cancellations, retries and requests after
+// reconnecting. The SDK assigns a separate RequestId on a copy of req. Do not
+// mutate req during the call.
+//
+// A nil error means a matching reply arrived. Inspect Outcome even on success.
+// LOCAL_REJECTED means Marketstream declined to forward the request.
+// RELAYER_REJECTED and RELAYER_ACCEPTED report the Relayer's decision.
+// Acceptance alone cannot confirm inclusion or execution. A cancellation
+// cannot undo an earlier transaction that has already reached a builder.
+//
+// On [PublishError], [NotSent] rules out delivery of this request. Treat
+// [Unknown] and an acknowledgement with RESULT_UNKNOWN as possible delivery.
+// Retain the signed transaction hash and reconcile the payer's nonce and
+// on-chain result before reusing the account. A timeout does not cancel a price.
+func (p *Maker) UpdateOracle(ctx context.Context, req *pb.OracleUpdate) (*pb.OracleAck, error) {
+	return p.UpdateOracleAtGeneration(ctx, req, 0)
+}
+
+// UpdateOracleAtGeneration binds [Maker.UpdateOracle] to the generation
+// observed in [Maker.Status]. If the connection changes before the write
+// starts, delivery is [NotSent]. Zero selects the current connection.
+func (p *Maker) UpdateOracleAtGeneration(ctx context.Context, req *pb.OracleUpdate, generation uint64) (*pb.OracleAck, error) {
+	return p.impl.UpdateOracleAtGeneration(ctx, req, generation)
+}
+
+// OracleTiming identifies a request by Generation and RequestID. All times
+// come from the SDK process. Queued follows encoding, Started records socket
+// acquisition, Written records a successful write observed by the caller, and
+// Finished marks the end of reply handling, including an unsuccessful wait.
+// An unobserved stage has a zero time. A reply can arrive before Written.
+type OracleTiming = stream.OracleTiming
+
+// UpdateOracleBefore adds a socket acquisition deadline to
+// [Maker.UpdateOracleAtGeneration]. A zero writeBefore adds no limit.
+// If the deadline elapses in the queue, the error carries [NotSent].
+// Queued cancellations take priority over Oracle prices waiting for the socket.
+// A cancellation that times out in the queue retains priority for a retry
+// for up to 200 ms, whether ctx or writeBefore expired first. The retry
+// grace ends within one second of the first cancellation in the batch.
+//
+// After socket acquisition the session may finish the write even if ctx ends.
+// The caller waits up to one second after writing for a reply, subject to ctx
+// and connection lifetime. A matching reply already delivered to the SDK wins
+// a concurrent timeout or disconnect. Without a reply, delivery is [Unknown].
+func (p *Maker) UpdateOracleBefore(ctx context.Context, req *pb.OracleUpdate, generation uint64, writeBefore time.Time) (*pb.OracleAck, OracleTiming, error) {
+	return p.impl.UpdateOracleBefore(ctx, req, generation, writeBefore)
 }

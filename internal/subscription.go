@@ -149,7 +149,7 @@ func (r *Router) sendSubscription(ctx context.Context, s *session, request subsc
 		return SubscriptionResult{}, err
 	}
 	pending := &pendingSubscription{request: request, session: s, reply: make(chan subscriptionReply, 1)}
-	started, err := r.write(ctx, s, data, func() error {
+	started, err := r.write(ctx, s, data, nil, time.Time{}, func() {
 		r.clearLocked()
 		r.status.SubscriptionRevision++
 		pending.revision = r.status.SubscriptionRevision
@@ -157,7 +157,6 @@ func (r *Router) sendSubscription(ctx context.Context, s *session, request subsc
 		saved := request
 		r.saved = &saved
 		r.signalLocked()
-		return nil
 	})
 	if err != nil {
 		if started {

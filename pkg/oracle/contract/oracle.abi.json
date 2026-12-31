@@ -1,0 +1,13 @@
+[
+  {"type":"function","name":"makerConfigs","inputs":[{"type":"address"}],"outputs":[{"type":"uint32"},{"type":"bool"},{"type":"bool"},{"type":"bool"}]},
+  {"type":"function","name":"oracle","inputs":[],"outputs":[{"type":"address"}]},
+  {"type":"function","name":"getPairMap","inputs":[{"type":"address"}],"outputs":[{"type":"uint32[]"},{"type":"uint16[]"}]},
+  {"type":"function","name":"getPairMapHash","inputs":[{"type":"address"}],"outputs":[{"type":"bytes32"}]},
+  {"type":"function","name":"protocol","inputs":[],"outputs":[{"type":"address"}]},
+  {"type":"function","name":"seq","inputs":[{"type":"address"}],"outputs":[{"type":"uint256"}]},
+  {"type":"function","name":"setPairMap","inputs":[{"type":"address"},{"type":"uint256"},{"type":"uint32[]"},{"type":"uint16[]"},{"type":"bytes"}],"outputs":[]},
+  {"type":"function","name":"updatePrices","inputs":[{"type":"address"},{"type":"uint256[]"},{"type":"bytes"}],"outputs":[]},
+  {"type":"function","name":"frameSigner","inputs":[],"outputs":[{"type":"address"}]},
+  {"type":"function","name":"getPriceSlot","inputs":[{"name":"maker","type":"address","internalType":"address"},{"name":"signer","type":"address","internalType":"address"},{"name":"slotId","type":"uint8","internalType":"uint8"}],"outputs":[{"name":"","type":"uint256","internalType":"uint256"}],"stateMutability":"view"},
+  {"type":"function","name":"getPrice","inputs":[{"name":"maker","type":"address","internalType":"address"},{"name":"pairId","type":"uint32","internalType":"uint32"}],"outputs":[{"name":"price","type":"tuple","internalType":"struct ITakapuOracle.OraclePrice","components":[{"name":"baseTick","type":"uint24","internalType":"uint24"},{"name":"signedBlock","type":"uint32","internalType":"uint32"},{"name":"signer","type":"address","internalType":"address"}]}],"stateMutability":"view"}
+]

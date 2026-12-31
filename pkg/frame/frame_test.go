@@ -445,8 +445,8 @@ func TestSignatureRejections(t *testing.T) {
 			}
 		})
 	}
-	if _, err := p.AttachSignature(common.FromHex(signatureHex), common.Address{}); err == nil {
-		t.Fatal("zero expected signer accepted")
+	if _, err := p.AttachSignature(common.FromHex(signatureHex), common.Address{}); err == nil || err.Error() != "frame: expected signer is zero" {
+		t.Fatal("unexpected zero signer result", err)
 	}
 	if _, err := frame.SignFrame(context.Background(), payload.Domain, payload.Maker, payload.Frame, nil); err == nil {
 		t.Fatal("nil signer accepted")
@@ -456,6 +456,10 @@ func TestSignatureRejections(t *testing.T) {
 		t.Fatal("typed nil signer accepted")
 	}
 	s := &failingSigner{}
+	payload.Frame.Header[0] = 1
+	if _, err := frame.SignFrame(t.Context(), payload.Domain, payload.Maker, payload.Frame, s); err == nil || errors.Is(err, errSigner) {
+		t.Fatalf("noncanonical frame reached signer: %v", err)
+	}
 	if _, err := frame.BuildAndSign(context.Background(), spec(), s); !errors.Is(err, errSigner) {
 		t.Fatalf("signer error not preserved: %v", err)
 	}
