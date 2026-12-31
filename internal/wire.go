@@ -94,7 +94,7 @@ func (c *client) sendHeartbeat(s *session, ping, pong bool) error {
 	if err != nil {
 		return err
 	}
-	_, err = c.write(s.ctx, s, data, nil)
+	_, err = c.write(s.ctx, s, data, nil, time.Time{}, nil)
 	return err
 }
 
@@ -108,29 +108,47 @@ func (c *client) heartbeat(s *session, h *pb.Heartbeat) error {
 	return nil
 }
 
+// handleMaker routes a matching Oracle ACK to its waiter while keeping Frame
+// rejections on the normal Maker event stream.
+func (c *client) handleMaker(s *session, data []byte) error {
+	e := new(pb.MakerEnvelope)
+	if err := decode(data, e); err != nil {
+		return err
+	}
+	switch e.Type {
+	case pb.MakerMessageType_MAKER_MESSAGE_TYPE_HEARTBEAT:
+		return c.heartbeat(s, e.GetHeartbeat())
+	case pb.MakerMessageType_MAKER_MESSAGE_TYPE_ORACLE_ACK:
+		a := e.GetOracleAck()
+		if a == nil || a.RequestId == 0 || a.Outcome < pb.OracleAck_LOCAL_REJECTED || a.Outcome > pb.OracleAck_RESULT_UNKNOWN {
+			return fmt.Errorf("%w: invalid oracle ack", ErrProtocol)
+		}
+		c.mu.Lock()
+		if ch := s.oracle[a.RequestId]; c.current == s && ch != nil {
+			delete(s.oracle, a.RequestId)
+			ch <- a
+		}
+		c.mu.Unlock()
+		return nil
+	case pb.MakerMessageType_MAKER_MESSAGE_TYPE_FRAME_ACK:
+		a := e.GetFrameAck()
+		if a == nil || a.Accepted || a.Pair == nil || a.MinorVersion > 255 {
+			return fmt.Errorf("%w: invalid frame rejection", ErrProtocol)
+		}
+		c.mu.Lock()
+		if c.current == s {
+			c.emitMakerLocked(MakerEvent{Kind: FrameRejected, Rejection: a})
+		}
+		c.mu.Unlock()
+		return nil
+	default:
+		return fmt.Errorf("%w: unexpected maker message", ErrProtocol)
+	}
+}
+
 func (c *client) handle(s *session, data []byte) error {
 	if c.maker {
-		e := new(pb.MakerEnvelope)
-		if err := decode(data, e); err != nil {
-			return err
-		}
-		switch e.Type {
-		case pb.MakerMessageType_MAKER_MESSAGE_TYPE_HEARTBEAT:
-			return c.heartbeat(s, e.GetHeartbeat())
-		case pb.MakerMessageType_MAKER_MESSAGE_TYPE_FRAME_ACK:
-			a := e.GetFrameAck()
-			if a == nil || a.Accepted || a.Pair == nil || a.MinorVersion > 255 {
-				return fmt.Errorf("%w: invalid frame rejection", ErrProtocol)
-			}
-			c.mu.Lock()
-			if c.current == s {
-				c.emitMakerLocked(MakerEvent{Kind: FrameRejected, Rejection: a})
-			}
-			c.mu.Unlock()
-			return nil
-		default:
-			return fmt.Errorf("%w: unexpected maker message", ErrProtocol)
-		}
+		return c.handleMaker(s, data)
 	}
 	e := new(pb.RouterEnvelope)
 	if err := decode(data, e); err != nil {

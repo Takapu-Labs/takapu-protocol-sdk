@@ -421,20 +421,20 @@ func TestTransactionGuards(t *testing.T) {
 }
 
 func TestWaitReceipt(t *testing.T) {
-	api := &rpcTestAPI{}
-	c := newClient(t, api)
+	c := newClient(t, &rpcTestAPI{})
 	hash := common.HexToHash("0x01")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	if _, err := c.WaitReceipt(ctx, hash); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
-	api.receipt = &types.Receipt{Type: types.LegacyTxType, Status: types.ReceiptStatusFailed, CumulativeGasUsed: 42, Logs: []*types.Log{}, TxHash: hash, GasUsed: 42, BlockHash: common.HexToHash("0x02"), BlockNumber: big.NewInt(10)}
+	receipt := &types.Receipt{Type: types.LegacyTxType, Status: types.ReceiptStatusFailed, CumulativeGasUsed: 42, Logs: []*types.Log{}, TxHash: hash, GasUsed: 42, BlockHash: common.HexToHash("0x02"), BlockNumber: big.NewInt(10)}
+	c = newClient(t, &rpcTestAPI{receipt: receipt})
 	got, err := c.WaitReceipt(context.Background(), hash)
 	if err != nil || got.Status != types.ReceiptStatusFailed {
 		t.Fatalf("%v %v", got, err)
 	}
-	api.receiptErr = errors.New("RPC down")
+	c = newClient(t, &rpcTestAPI{receiptErr: errors.New("RPC down")})
 	if _, err := c.WaitReceipt(context.Background(), hash); err == nil {
 		t.Fatal("lost RPC error")
 	}

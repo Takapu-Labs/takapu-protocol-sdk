@@ -7,8 +7,10 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 	"github.com/gorilla/websocket"
 )
 
@@ -17,13 +19,33 @@ import (
 // Reconnecting always creates a new session, so stale work can be rejected by
 // comparing its session pointer with client.current under client.mu.
 type session struct {
-	conn       *websocket.Conn
-	ctx        context.Context
-	cancel     context.CancelFunc
-	writeGate  chan struct{}
-	generation uint64
-	started    time.Time
-	failure    error // protected by client.mu
+	nextRequest    uint64
+	oracle         map[uint64]chan *pb.OracleAck
+	conn           *websocket.Conn
+	ctx            context.Context
+	cancel         context.CancelFunc
+	writeGate      chan struct{}
+	workers        sync.WaitGroup
+	cancelByStream map[cancelStream]*cancelAttempt
+	retryLimit     time.Time
+	cancelWrites   int // pending Oracle cancellation writes, under client.mu
+	cancelsDone    chan struct{}
+	generation     uint64
+	started        time.Time
+	failure        error // protected by client.mu
+}
+
+type cancelStream struct {
+	chain uint64
+	maker string
+	slot  uint32
+}
+
+// A later attempt supersedes the retry grace of an earlier write, even if
+// the earlier writer has not returned from the socket queue yet.
+type cancelAttempt struct {
+	key   cancelStream
+	timer *time.Timer
 }
 
 func classifyReadError(err error) error {
@@ -162,54 +184,20 @@ func (c *client) discard(s *session, err error) {
 }
 
 func (c *client) runSession(s *session) (result error) {
-	var wg sync.WaitGroup
 	closeOnCancel := context.AfterFunc(s.ctx, func() { _ = s.conn.Close() })
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		ticker := time.NewTicker(c.cfg.HeartbeatInterval)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-s.ctx.Done():
-				return
-			case <-ticker.C:
-				if err := c.sendHeartbeat(s, true, false); err != nil {
-					if s.ctx.Err() == nil {
-						c.discard(s, err)
-					}
-					return
-				}
-			}
-		}
+	defer func() {
+		closeOnCancel()
+		c.finishSession(s, result)
 	}()
+	s.workers.Go(func() { c.pingLoop(s) })
 	if c.router != nil {
 		c.mu.Lock()
 		restore := c.router.restoring
 		c.mu.Unlock()
 		if restore {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				c.router.restore(s)
-			}()
+			s.workers.Go(func() { c.router.restore(s) })
 		}
 	}
-	defer func() {
-		// Preserve the read loop's cause before canceling active writes. Their
-		// cancellation callbacks may call discard with context.Canceled during
-		// teardown; that secondary error must not replace a read timeout. An
-		// earlier write failure or manual reconnect retains its original cause.
-		c.mu.Lock()
-		if s.failure == nil {
-			s.failure = result
-		}
-		c.mu.Unlock()
-		s.cancel()
-		_ = s.conn.Close()
-		closeOnCancel()
-		wg.Wait()
-	}()
 	for {
 		_ = s.conn.SetReadDeadline(time.Now().Add(c.cfg.ReadIdleTimeout))
 		typ, data, err := s.conn.ReadMessage()
@@ -229,40 +217,221 @@ func (c *client) runSession(s *session) (result error) {
 	}
 }
 
+func (c *client) pingLoop(s *session) {
+	ticker := time.NewTicker(c.cfg.HeartbeatInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-s.ctx.Done():
+			return
+		case <-ticker.C:
+			if err := c.sendHeartbeat(s, true, false); err != nil {
+				if s.ctx.Err() == nil {
+					c.discard(s, err)
+				}
+				return
+			}
+		}
+	}
+}
+
+func (c *client) finishSession(s *session, result error) {
+	c.mu.Lock()
+	// Preserve the read loop's cause before canceling active writes. Their
+	// cancellation callbacks may call discard with context.Canceled during
+	// teardown; that secondary error must not replace a read timeout. An
+	// earlier write failure or manual reconnect retains its original cause.
+	if s.failure == nil {
+		s.failure = result
+	}
+	for _, attempt := range s.cancelByStream {
+		if attempt.timer != nil {
+			attempt.timer.Stop()
+		}
+	}
+	s.cancelByStream = nil
+	s.resumePrices()
+	c.mu.Unlock()
+	s.cancel()
+	_ = s.conn.Close()
+	s.workers.Wait()
+}
+
+// Called with client.mu held.
+func (s *session) resumePrices() {
+	if s.cancelWrites == 0 && len(s.cancelByStream) == 0 && s.cancelsDone != nil {
+		close(s.cancelsDone)
+		s.cancelsDone = nil
+	}
+}
+
+// beginCancel pauses queued prices. The first cancellation sets the grace
+// limit for this batch, so consecutive retries cannot extend it forever.
+func (c *client) beginCancel(s *session, key cancelStream) *cancelAttempt {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if s.cancelsDone == nil {
+		s.cancelsDone = make(chan struct{})
+		s.retryLimit = time.Now().Add(time.Second)
+	}
+	if s.cancelByStream == nil {
+		s.cancelByStream = make(map[cancelStream]*cancelAttempt)
+	}
+	if prev := s.cancelByStream[key]; prev != nil && prev.timer != nil {
+		prev.timer.Stop()
+	}
+	attempt := &cancelAttempt{key: key}
+	s.cancelByStream[key] = attempt
+	s.cancelWrites++
+	return attempt
+}
+
+// endCancel counts every active writer but grants retry priority only to the
+// current attempt for this stream. A stale timer cannot release its successor.
+func (c *client) endCancel(s *session, attempt *cancelAttempt, retry bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	s.cancelWrites--
+	defer s.resumePrices()
+	key := attempt.key
+	if s.cancelByStream[key] != attempt {
+		return
+	}
+	wait := min(time.Until(s.retryLimit), 200*time.Millisecond)
+	if !retry || wait <= 0 || s.failure != nil || s.ctx.Err() != nil {
+		delete(s.cancelByStream, key)
+		return
+	}
+	attempt.timer = time.AfterFunc(wait, func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if s.cancelByStream[key] == attempt {
+			delete(s.cancelByStream, key)
+			s.resumePrices()
+		}
+	})
+}
+
+type (
+	oracleHeadKey struct{}
+	oracleHead    struct {
+		current  *atomic.Uint64
+		verified uint64
+	}
+)
+
+// WithOracleHead binds a queued price to the monitor revision verified after
+// signing. Only the socket claim reads it. Later blocks cannot interrupt an
+// ACK wait or change a possibly delivered write into a NotSent result.
+func WithOracleHead(ctx context.Context, current *atomic.Uint64, verified uint64) context.Context {
+	return context.WithValue(ctx, oracleHeadKey{}, oracleHead{current, verified})
+}
+
+var ErrOracleHeadChanged = errors.New("oracle head changed before socket claim")
+
+// claimWrite returns with the gate held on success. Session checks and
+// registration run under the same lock as cancellation and disconnection.
+func (c *client) claimWrite(ctx context.Context, s *session, update *pb.OracleUpdate, before func()) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-s.ctx.Done():
+			return ErrDisconnected
+		case <-s.writeGate:
+		}
+		c.mu.Lock()
+		done := s.cancelsDone
+		if update == nil || len(update.Tx) == 0 || done == nil {
+			break
+		}
+		// Yield only queued prices. Frames and heartbeats use their usual gate.
+		c.mu.Unlock()
+		s.writeGate <- struct{}{}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-s.ctx.Done():
+			return ErrDisconnected
+		case <-done:
+		}
+	}
+	defer c.mu.Unlock()
+	err := ctx.Err()
+	// Timer delivery can lag behind the clock. Recheck inside the lock
+	// before registering the waiter or handing the socket to a writer.
+	if deadline, ok := ctx.Deadline(); err == nil && ok && !time.Now().Before(deadline) {
+		err = context.DeadlineExceeded
+	}
+	if err == nil && update != nil && len(update.Tx) != 0 {
+		if h, ok := ctx.Value(oracleHeadKey{}).(oracleHead); ok && h.current.Load() != h.verified {
+			err = ErrOracleHeadChanged
+		}
+	}
+	if err == nil && (c.stopped || c.current != s || s.failure != nil || s.ctx.Err() != nil) {
+		err = ErrDisconnected
+	}
+	if err != nil {
+		s.writeGate <- struct{}{}
+		return err
+	}
+	if before != nil {
+		before()
+	}
+	if update != nil {
+		s.workers.Add(1)
+	}
+	return nil
+}
+
 // write serializes all data messages and includes queueing in WriteTimeout.
 // before runs under c.mu exactly when the request starts writing.
 // The returned boolean means a network write was attempted; failures after that
 // point cannot establish whether the server received the message.
-func (c *client) write(ctx context.Context, s *session, data []byte, before func() error) (bool, error) {
-	if int64(len(data)) > c.cfg.MaxWriteMessageBytes {
-		return false, ErrMessageTooLarge
-	}
+func (c *client) write(ctx context.Context, s *session, data []byte, update *pb.OracleUpdate, writeBefore time.Time, before func()) (started bool, err error) {
 	call, cancel := context.WithTimeout(ctx, c.cfg.WriteTimeout)
 	defer cancel()
-	select {
-	case <-call.Done():
-		return false, call.Err()
-	case <-s.ctx.Done():
-		return false, ErrDisconnected
-	case <-s.writeGate:
+	if update != nil && len(update.Tx) == 0 {
+		key := cancelStream{update.ChainId, string(update.Maker), update.SlotId}
+		attempt := c.beginCancel(s, key)
+		// Either the caller's deadline or the socket cutoff can expire first.
+		defer func() { c.endCancel(s, attempt, !started && errors.Is(err, context.DeadlineExceeded)) }()
 	}
-	defer func() { s.writeGate <- struct{}{} }()
-	c.mu.Lock()
-	if err := call.Err(); err != nil {
-		c.mu.Unlock()
+	// The dispatch deadline only bounds the queue. After claimWrite has
+	// registered the waiter, the transport and caller own separate lifetimes.
+	queue := call
+	if !writeBefore.IsZero() {
+		var stop context.CancelFunc
+		queue, stop = context.WithDeadline(call, writeBefore)
+		defer stop()
+	}
+	if err := c.claimWrite(queue, s, update, before); err != nil {
 		return false, err
 	}
-	if c.stopped || c.current != s || s.ctx.Err() != nil {
-		c.mu.Unlock()
-		return false, ErrDisconnected
+	if update == nil {
+		defer func() { s.writeGate <- struct{}{} }()
+		return true, c.writeLocked(call, s, data)
 	}
-	if before != nil {
-		if err := before(); err != nil {
-			c.mu.Unlock()
-			return false, err
-		}
+	// The caller can report unknown immediately. Session shutdown joins
+	// the writer registered in claimWrite.
+	result := make(chan error, 1)
+	go func() {
+		defer s.workers.Done()
+		transport, end := context.WithTimeout(s.ctx, min(c.cfg.WriteTimeout, time.Second))
+		defer end()
+		err := c.writeLocked(transport, s, data)
+		s.writeGate <- struct{}{}
+		result <- err
+	}()
+	select {
+	case <-call.Done():
+		return true, call.Err()
+	case err := <-result:
+		return true, err
 	}
-	c.mu.Unlock()
+}
+
+func (c *client) writeLocked(call context.Context, s *session, data []byte) error {
 	deadline, _ := call.Deadline()
 	_ = s.conn.SetWriteDeadline(deadline)
 	cancelDone := make(chan struct{})
@@ -279,11 +448,11 @@ func (c *client) write(ctx context.Context, s *session, data []byte, before func
 	}
 	if err != nil {
 		c.discard(s, err)
-		return true, err
+		return err
 	}
 	c.mu.Lock()
 	c.stats.MessagesSent++
 	c.stats.BytesSent += uint64(len(data))
 	c.mu.Unlock()
-	return true, nil
+	return nil
 }

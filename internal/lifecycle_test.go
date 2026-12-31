@@ -293,8 +293,16 @@ func TestMessageLimitsAndReconnectCredentials(t *testing.T) {
 	}
 	defer p.Close()
 	<-connections
-	if _, err = p.marshal(&pb.MakerEnvelope{Payload: &pb.MakerEnvelope_FramePush{FramePush: &pb.MarketFrame{Signature: make([]byte, 256)}}}); !errors.Is(err, ErrMessageTooLarge) {
-		t.Fatal("oversized send not rejected", err)
+	_, err = p.UpdateOracleAtGeneration(t.Context(), &pb.OracleUpdate{Tx: make([]byte, 128)}, 0)
+	var failure *PublishError
+	if !errors.Is(err, ErrMessageTooLarge) || !errors.As(err, &failure) || failure.Outcome != NotSent || p.Stats().MessagesSent != 0 {
+		t.Fatal("oversized send not rejected before writing", err)
+	}
+	frame := &pb.MarketFrame{Signature: make([]byte, 65), MakerAddr: strings.Repeat("a", 128)}
+	frame.Signature[64] = 27
+	err = p.PublishAtGeneration(t.Context(), frame, p.Status().Generation)
+	if !errors.Is(err, ErrMessageTooLarge) || !errors.As(err, &failure) || failure.Outcome != NotSent || p.Stats().MessagesSent != 0 {
+		t.Fatal("oversized Frame reached the writer", err)
 	}
 	// Mutating the caller's config must not change credentials on reconnect.
 	cfg.APIKey = "changed-after-dial"
@@ -343,7 +351,7 @@ func TestWriteCancellationBeforeAndAfterStarting(t *testing.T) {
 	<-s.writeGate
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
 	defer cancel()
-	started, err := p.write(ctx, s, []byte{1}, nil)
+	started, err := p.write(ctx, s, []byte{1}, nil, time.Time{}, nil)
 	if started || !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatal(started, err)
 	}
@@ -362,10 +370,7 @@ func TestWriteCancellationBeforeAndAfterStarting(t *testing.T) {
 		err     error
 	}, 1)
 	go func() {
-		started, err := p.write(ctx2, s, bytes.Repeat([]byte{1}, 16<<20), func() error {
-			close(began)
-			return nil
-		})
+		started, err := p.write(ctx2, s, bytes.Repeat([]byte{1}, 16<<20), nil, time.Time{}, func() { close(began) })
 		result <- struct {
 			started bool
 			err     error

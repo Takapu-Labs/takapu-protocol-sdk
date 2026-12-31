@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/internal/signature"
 	pb "github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/types"
 	"github.com/ethereum/go-ethereum/common"
 	"google.golang.org/protobuf/proto"
@@ -107,31 +108,30 @@ func (p *PreparedFrame) AttachSignature(sig []byte, expectedSigner common.Addres
 	if p == nil || p.wire == nil {
 		return nil, errors.New("frame: uninitialized prepared frame")
 	}
-	normalized, err := NormalizeSignature(sig)
+	normalized, err := signature.Frame.Verify(p.payload.Digest, sig, expectedSigner)
 	if err != nil {
 		return nil, err
 	}
-	value := SignedFrame{Frame: p.payload.Frame, Maker: p.payload.Maker, Signature: normalized}
-	if err := VerifySignature(p.payload.Domain, value, expectedSigner); err != nil {
-		return nil, err
-	}
-	out := proto.Clone(p.wire).(*pb.MarketFrame)
+	out := proto.CloneOf(p.wire)
 	out.Signature = normalized
 	return out, nil
 }
 
-// BuildAndSign prepares a quote and uses SignFrame to sign it. It neither
-// publishes the quote nor advances timestamps or versions.
+// BuildAndSign signs the digest computed by Prepare and verifies the signer.
+// The prepared snapshot belongs to this call, so the caller receives the wire
+// frame directly. No quote is published and no timestamp or version is advanced.
 func BuildAndSign(ctx context.Context, spec FrameSpec, signer Signer) (*pb.MarketFrame, error) {
 	p, err := Prepare(spec)
 	if err != nil {
 		return nil, err
 	}
-	signed, err := SignFrame(ctx, p.payload.Domain, p.payload.Maker, p.payload.Frame, signer)
+	expected, err := signingAddress(ctx, signer)
 	if err != nil {
 		return nil, err
 	}
-	out := proto.Clone(p.wire).(*pb.MarketFrame)
-	out.Signature = signed.Signature
-	return out, nil
+	p.wire.Signature, err = signDigest(ctx, signer, expected, p.payload.Digest)
+	if err != nil {
+		return nil, err
+	}
+	return p.wire, nil
 }
