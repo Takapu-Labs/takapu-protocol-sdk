@@ -3,6 +3,7 @@ package accounts
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math/big"
 	"time"
 
@@ -94,15 +95,20 @@ func (p *Pool) poll(ctx context.Context, client *rpc.Client) error {
 			call, cancel := context.WithTimeout(ctx, rpcTimeout)
 			err := client.CallContext(call, &h, "eth_getBlockByNumber", "latest", false)
 			cancel()
-			if err == nil {
-				p.advance(ctx, client, h)
+			if err != nil {
+				p.mu.Lock()
+				p.lastErr = fmt.Errorf("accounts: read the latest block: %w", err)
+				p.mu.Unlock()
+				continue
 			}
+			p.advance(ctx, client, h)
 		}
 	}
 }
 
 // advance adopts a newer head and then settles the leased accounts against
-// the chain at that block. A failed read leaves them leased until a later head.
+// the chain at that block. A failed read leaves them leased until a later head
+// and is reported by Err.
 func (p *Pool) advance(ctx context.Context, client *rpc.Client, h *head) {
 	if h == nil {
 		return
@@ -130,16 +136,20 @@ func (p *Pool) advance(ctx context.Context, client *rpc.Client, h *head) {
 			leased = append(leased, a.lease)
 		}
 	}
-	p.mu.Unlock()
 	if len(query) == 0 {
+		p.lastErr = nil
+		p.mu.Unlock()
 		return
 	}
+	p.mu.Unlock()
 	nonces, balances, err := read(ctx, client, query, number)
-	if err != nil {
-		return
-	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if err != nil {
+		p.lastErr = fmt.Errorf("accounts: read accounts at block %d: %w", number, err)
+		return
+	}
+	p.lastErr = nil
 	for i, a := range query {
 		a.balance = balances[i]
 		switch l := a.lease; {
@@ -150,6 +160,12 @@ func (p *Pool) advance(ctx context.Context, client *rpc.Client, h *head) {
 		case nonces[i] != l.Nonce || number >= l.MaxBlockNumber:
 			// The nonce moved, so the update landed, or its deadline has passed
 			// with the nonce unchanged, so it can no longer land.
+			if nonces[i] != l.Nonce && l.TargetBlock > number {
+				// It landed before its target block, so its slots may hold this
+				// block as signed block. The stream's next update has to be
+				// signed for a later one: its target lies beyond the next block.
+				p.landed[l.Stream] = number + 1
+			}
 			p.free(a, nonces[i])
 		}
 	}

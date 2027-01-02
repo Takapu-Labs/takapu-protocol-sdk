@@ -24,12 +24,6 @@
       "pair_id": 1,
       "slot": 0,
       "position": 0,
-      "base_token": "REPLACE_WITH_BASE_TOKEN_ADDRESS",
-      "quote_token": "REPLACE_WITH_QUOTE_TOKEN_ADDRESS",
-      "base_decimals": 18,
-      "quote_decimals": 18,
-      "price_tick_size": "10000000000000000",
-      "lot_size": "1000000000000000",
       "price": "600.5"
     }
   ]

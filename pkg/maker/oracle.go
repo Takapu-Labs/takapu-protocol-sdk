@@ -41,7 +41,8 @@ type UpdatePricesParams struct {
 	// protocol.Client.OraclePairMap, with the slot groups chosen by WithGroups.
 	PairMap oracle.PairMap
 	Signer  Signer // The maker's frame signer.
-	// Accounts supplies the account that pays for the update.
+	// Accounts supplies the account that pays for the update. A pool serves one
+	// maker: give every maker its own.
 	Accounts *accounts.Pool
 	// Prices holds the new price of every pair of exactly one slot group, by
 	// pair ID, in quote tokens per base token. A price takes the place of the
@@ -73,9 +74,9 @@ type PriceUpdate struct {
 	TxHash  common.Hash
 	Account common.Address
 	Nonce   uint64
-	// TargetBlock is the first block the update can land in, SignedBlock the
-	// block its prices are signed for, and MaxBlockNumber the last block it can
-	// land in.
+	// TargetBlock is the block the update is expected to land in, SignedBlock
+	// the block its prices are signed for (the one before TargetBlock), and
+	// MaxBlockNumber the last block it can land in.
 	TargetBlock    uint64
 	SignedBlock    uint32
 	MaxBlockNumber uint64

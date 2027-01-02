@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/maker"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/oracle"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/oracle/accounts"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind/v2"
@@ -41,16 +40,12 @@ type config struct {
 	GasFeeCapWei    string `json:"gas_fee_cap_wei"`
 	GasTipCapWei    string `json:"gas_tip_cap_wei"`
 	Force           bool   `json:"force"`
-	Pairs           []struct {
-		ID            uint32 `json:"pair_id"`
-		Slot          uint8  `json:"slot"`
-		Position      uint8  `json:"position"`
-		BaseToken     string `json:"base_token"`
-		QuoteToken    string `json:"quote_token"`
-		BaseDecimals  uint8  `json:"base_decimals"`
-		QuoteDecimals uint8  `json:"quote_decimals"`
-		PriceTickSize string `json:"price_tick_size"`
-		LotSize       string `json:"lot_size"`
+	// Pairs places pairs into price slots and sets their prices. Tokens,
+	// decimals and the price tick size are read from the chain.
+	Pairs []struct {
+		ID       uint32 `json:"pair_id"`
+		Slot     uint8  `json:"slot"`
+		Position uint8  `json:"position"`
 		// Price is the Oracle price to send, in quote tokens per base token;
 		// "0" leaves the pair without an Oracle price.
 		Price string `json:"price"`
@@ -108,23 +103,13 @@ func (c config) locations() []oracle.PairLocation {
 	return out
 }
 
-// quotes returns each configured pair's on-chain metadata and price.
-func (c config) quotes() (map[uint32]maker.PairParams, map[uint32]string, error) {
-	pairs := make(map[uint32]maker.PairParams, len(c.Pairs))
+// prices returns the configured Oracle price of every pair by pair ID.
+func (c config) prices() map[uint32]string {
 	prices := make(map[uint32]string, len(c.Pairs))
 	for _, p := range c.Pairs {
-		tick, okTick := new(big.Int).SetString(p.PriceTickSize, 10)
-		lot, okLot := new(big.Int).SetString(p.LotSize, 10)
-		if !okTick || !okLot || !common.IsHexAddress(p.BaseToken) || !common.IsHexAddress(p.QuoteToken) {
-			return nil, nil, fmt.Errorf("pair %d: invalid token addresses, price_tick_size or lot_size", p.ID)
-		}
-		pairs[p.ID] = maker.PairParams{
-			PairID: p.ID, BaseToken: common.HexToAddress(p.BaseToken), QuoteToken: common.HexToAddress(p.QuoteToken),
-			BaseDecimals: p.BaseDecimals, QuoteDecimals: p.QuoteDecimals, PriceTickSize: tick, LotSize: lot,
-		}
 		prices[p.ID] = p.Price
 	}
-	return pairs, prices, nil
+	return prices
 }
 
 // fees returns the EIP-1559 fee cap and tip cap of price updates.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/big"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -29,6 +30,7 @@ type fakeChain struct {
 	nonces    map[common.Address]uint64
 	balances  map[common.Address]*big.Int
 	failReads bool
+	failHeads bool
 	listeners []chan map[string]any
 }
 
@@ -41,10 +43,13 @@ func (f *fakeChain) header() map[string]any {
 	}
 }
 
-func (f *fakeChain) GetBlockByNumber(_ string, _ bool) map[string]any {
+func (f *fakeChain) GetBlockByNumber(_ string, _ bool) (map[string]any, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.header()
+	if f.failHeads {
+		return nil, errors.New("head unavailable")
+	}
+	return f.header(), nil
 }
 
 func (f *fakeChain) GetTransactionCount(a common.Address, _ string) (hexutil.Uint64, error) {
@@ -254,17 +259,89 @@ func TestTargetBlockFollowsTheCutoff(t *testing.T) {
 		t.Fatalf("lease changed when the next head arrived: %+v", same)
 	}
 
-	// Past the next cut-off the target moves on again, still one block beyond
-	// the synced head at most: when the node falls further behind, updates keep
-	// that lease instead of guessing a later block.
+	// Past the next cut-off the target moves on again.
 	h.nowMS += intervalMS
 	third := h.acquire(0)
 	if third == late || third.TargetBlock != head+3 || uint64(third.SignedBlock) != head+2 {
 		t.Fatalf("after the second cut-off: %+v at head %d", third, head)
 	}
-	h.nowMS += intervalMS
-	if same := h.acquire(0); same != third {
-		t.Fatalf("extrapolated beyond one block: %+v", same)
+}
+
+func TestTargetBlockMovesOnWhileTheHeadLags(t *testing.T) {
+	h := newHarness(t, 4, nil)
+	head := h.warm()
+	headMS := h.nowMS
+
+	// The node delivers no more blocks. Every cut-off that passes on the clock
+	// moves the target one block on, and every target has its own account.
+	var sent []*Lease
+	for i := range uint64(4) {
+		h.nowMS = headMS + cutoffMS + int64(i)*intervalMS
+		l := h.acquire(0)
+		if l.TargetBlock != head+2+i || uint64(l.SignedBlock) != head+1+i || l.MaxBlockNumber != head+3+i {
+			t.Fatalf("%d cut-offs after the head: %+v at head %d", i+1, l, head)
+		}
+		for _, earlier := range sent {
+			if earlier.From == l.From {
+				t.Fatalf("target %d reuses the account of target %d", l.TargetBlock, earlier.TargetBlock)
+			}
+		}
+		h.nowMS += intervalMS - 1
+		if again := h.acquire(0); again != l {
+			t.Fatalf("target moved on before the next cut-off: %+v", again)
+		}
+		l.Sent()
+		sent = append(sent, l)
+	}
+
+	// No account returns while the node is behind, so the pool runs out.
+	h.nowMS++
+	if _, err := h.pool.Acquire(0); !errors.Is(err, ErrNoAccount) {
+		t.Fatalf("fifth target with four accounts: %v", err)
+	}
+
+	// The node catches up and finds every update landed.
+	for _, l := range sent {
+		h.chain.nonces[l.From] = l.Nonce + 1
+	}
+	head = h.mine(6, 0)
+	if l := h.acquire(0); l.TargetBlock != head+1 || l.Nonce != sent[0].Nonce+1 {
+		t.Fatalf("after catching up: %+v at head %d", l, head)
+	}
+}
+
+func TestEarlyLandingMovesTheNextTargetOn(t *testing.T) {
+	h := newHarness(t, 3, nil)
+	head := h.warm()
+
+	// The local cut-off has passed, so the update targets head+2. It still
+	// makes the relayer's snapshot and lands in head+1, with signed block head+1.
+	h.nowMS += cutoffMS
+	early := h.acquire(0)
+	if early.TargetBlock != head+2 {
+		t.Fatalf("after the cut-off: %+v at head %d", early, head)
+	}
+	early.Sent()
+	h.chain.nonces[early.From] = early.Nonce + 1
+	h.mine(1, 10)
+
+	// A second update for head+2 would repeat that signed block, which the
+	// Oracle refuses. The stream skips to head+3; other streams do not.
+	next := h.acquire(0)
+	if next.TargetBlock != head+3 || uint64(next.SignedBlock) != head+2 {
+		t.Fatalf("after an early landing: %+v at head %d", next, head)
+	}
+	if other := h.acquire(1); other.TargetBlock != head+2 {
+		t.Fatalf("another stream was moved on too: %+v", other)
+	}
+
+	// An update that lands in its target block leaves the next target alone.
+	onTime := h.acquire(2)
+	onTime.Sent()
+	h.chain.nonces[onTime.From] = onTime.Nonce + 1
+	h.mine(1, 10)
+	if l := h.acquire(2); l.TargetBlock != head+3 {
+		t.Fatalf("after landing on time: %+v at head %d", l, head)
 	}
 }
 
@@ -358,17 +435,38 @@ func TestAcquireRefusesStaleHeadsAndUnfundedAccounts(t *testing.T) {
 	if _, err := h.pool.Acquire(1); !errors.Is(err, ErrNoAccount) {
 		t.Fatalf("only underfunded accounts left: %v", err)
 	}
-	h.nowMS += 3*intervalMS + 1
+	// Up to MaxHeadLag the pool still derives a target block from the clock.
+	h.nowMS += 7 * intervalMS
+	if _, err := h.pool.Acquire(0); !errors.Is(err, ErrNoAccount) {
+		t.Fatalf("head seven intervals old: %v", err)
+	}
+	h.nowMS++
 	if _, err := h.pool.Acquire(0); !errors.Is(err, ErrHeadStale) {
-		t.Fatalf("head older than three intervals: %v", err)
+		t.Fatalf("head older than seven intervals: %v", err)
 	}
 }
 
-func TestFailedReadKeepsAccountsLeased(t *testing.T) {
+func TestMaxHeadLagIsConfigurable(t *testing.T) {
+	h := newHarness(t, 2, func(c *Config) { c.MaxHeadLag = 2 * c.BlockInterval })
+	h.warm()
+	h.nowMS += 2 * intervalMS
+	if l := h.acquire(0); l.TargetBlock == 0 {
+		t.Fatalf("head two intervals old: %+v", l)
+	}
+	h.nowMS++
+	if _, err := h.pool.Acquire(0); !errors.Is(err, ErrHeadStale) {
+		t.Fatalf("head older than the configured lag: %v", err)
+	}
+}
+
+func TestFailedReadKeepsAccountsLeasedAndIsReported(t *testing.T) {
 	h := newHarness(t, 1, nil)
 	h.warm()
 	l := h.acquire(0)
 	l.Sent()
+	if err := h.pool.Err(); err != nil {
+		t.Fatalf("error before any read failed: %v", err)
+	}
 	h.chain.mu.Lock()
 	h.chain.failReads = true
 	h.chain.mu.Unlock()
@@ -376,12 +474,65 @@ func TestFailedReadKeepsAccountsLeased(t *testing.T) {
 	if s := h.status(l.From); !s.InFlight {
 		t.Fatal("account freed without a successful read")
 	}
+	if err := h.pool.Err(); err == nil || !strings.Contains(err.Error(), "node unavailable") {
+		t.Fatalf("failed read not reported: %v", err)
+	}
 	h.chain.mu.Lock()
 	h.chain.failReads = false
 	h.chain.mu.Unlock()
 	h.mine(1, 0)
 	if s := h.status(l.From); s.InFlight {
 		t.Fatal("account still leased after the read recovered")
+	}
+	if err := h.pool.Err(); err != nil {
+		t.Fatalf("error kept after the read recovered: %v", err)
+	}
+}
+
+func TestErrExplainsAPoolThatDoesNotBecomeReady(t *testing.T) {
+	// The read of every account at the end of the warm-up fails.
+	h := newHarness(t, 2, nil)
+	h.chain.failReads = true
+	h.sync()
+	h.mine(warmupBlocks+2, 0)
+	select {
+	case <-h.pool.Ready():
+		t.Fatal("ready without having read the accounts")
+	default:
+	}
+	if err := h.pool.Err(); err == nil || !strings.Contains(err.Error(), "node unavailable") {
+		t.Fatalf("failed read not reported: %v", err)
+	}
+	h.chain.mu.Lock()
+	h.chain.failReads = false
+	h.chain.mu.Unlock()
+	h.mine(1, 0)
+	select {
+	case <-h.pool.Ready():
+	default:
+		t.Fatal("not ready after the read recovered")
+	}
+	if err := h.pool.Err(); err != nil {
+		t.Fatalf("error kept after the read recovered: %v", err)
+	}
+
+	// While polling, a head that cannot be read is reported as well.
+	h = newHarness(t, 1, func(c *Config) { c.PollInterval = 2 * time.Millisecond })
+	h.chain.failHeads = true
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- h.pool.Run(ctx, h.client) }()
+	var err error
+	for deadline := time.Now().Add(10 * time.Second); err == nil; time.Sleep(2 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("unreadable head not reported")
+		}
+		err = h.pool.Err()
+	}
+	cancel()
+	<-done
+	if !strings.Contains(err.Error(), "head unavailable") {
+		t.Fatalf("unreadable head reported as: %v", err)
 	}
 }
 

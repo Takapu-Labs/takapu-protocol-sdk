@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/maker"
+	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/oracle/accounts"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/protocol"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind/v2"
 	"github.com/ethereum/go-ethereum/common"
@@ -90,14 +91,18 @@ func run(ctx context.Context, cfg config, setMap bool, count int, interval time.
 	if err != nil {
 		return err
 	}
-	pairs, prices, err := cfg.quotes()
-	if err != nil {
-		return err
-	}
-	for _, p := range pairMap.Pairs {
+	prices := cfg.prices()
+	ids := make([]uint32, len(pairMap.Pairs))
+	for i, p := range pairMap.Pairs {
 		if _, ok := prices[p.PairID]; !ok {
 			return fmt.Errorf("pair %d of the on-chain map has no price in the configuration", p.PairID)
 		}
+		ids[i] = p.PairID
+	}
+	// Prices become ticks with the pairs' on-chain parameters.
+	pairs, err := pairParams(ctx, eth, client, ids)
+	if err != nil {
+		return err
 	}
 	feeCap, tipCap, err := cfg.fees()
 	if err != nil {
@@ -112,10 +117,8 @@ func run(ctx context.Context, cfg config, setMap bool, count int, interval time.
 	}
 	go func() { _ = pool.Run(ctx, eth.Client()) }()
 	fmt.Println("waiting for the account pool to follow the chain...")
-	select {
-	case <-pool.Ready():
-	case <-ctx.Done():
-		return ctx.Err()
+	if err := waitReady(ctx, pool, cfg); err != nil {
+		return err
 	}
 
 	mk, err := maker.Dial(ctx, maker.MakerConfig{Connection: maker.ConnectionConfig{APIKey: cfg.APIKey}})
@@ -164,6 +167,26 @@ func run(ctx context.Context, cfg config, setMap bool, count int, interval time.
 		fmt.Printf("pair %d: stored base tick %d, signed at block %d by %s\n", p.PairID, price.BaseTick, price.SignedBlock, price.Signer)
 	}
 	return nil
+}
+
+// waitReady waits until the pool has finished its warm-up. The pool tries
+// again with every block, so a failed read of the chain is printed, not
+// returned.
+func waitReady(ctx context.Context, pool *accounts.Pool, cfg config) error {
+	check := time.NewTicker(5 * time.Second)
+	defer check.Stop()
+	for {
+		select {
+		case <-pool.Ready():
+			return nil
+		case <-check.C:
+			if err := pool.Err(); err != nil {
+				fmt.Println("the account pool cannot read the chain:", cfg.redact(err))
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 // setPairMap submits the configured pair map and waits for it to be included.
