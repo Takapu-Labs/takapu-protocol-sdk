@@ -1,0 +1,36 @@
+{
+  "chain_id": 56,
+  "rpc_url": "wss://REPLACE_WITH_WEBSOCKET_RPC_ENDPOINT",
+  "api_key": "REPLACE_WITH_API_KEY",
+  "frame_private_key": "REPLACE_WITH_FRAME_SIGNER_PRIVATE_KEY",
+  "protocol": "REPLACE_WITH_PROTOCOL_ADDRESS",
+  "maker": "REPLACE_WITH_MAKER_ADDRESS",
+  "map_tx_private_key": "REPLACE_WITH_PRIVATE_KEY_PAYING_FOR_SET_PAIR_MAP",
+  "gas_private_keys": [
+    "REPLACE_WITH_GAS_ACCOUNT_PRIVATE_KEY_1",
+    "REPLACE_WITH_GAS_ACCOUNT_PRIVATE_KEY_2",
+    "REPLACE_WITH_GAS_ACCOUNT_PRIVATE_KEY_3",
+    "REPLACE_WITH_GAS_ACCOUNT_PRIVATE_KEY_4"
+  ],
+  "valid_blocks": 2,
+  "block_interval_ms": 450,
+  "cutoff_lead_ms": 200,
+  "send_latency_ms": 30,
+  "gas_fee_cap_wei": "100000000",
+  "gas_tip_cap_wei": "100000000",
+  "force": false,
+  "pairs": [
+    {
+      "pair_id": 1,
+      "slot": 0,
+      "position": 0,
+      "base_token": "REPLACE_WITH_BASE_TOKEN_ADDRESS",
+      "quote_token": "REPLACE_WITH_QUOTE_TOKEN_ADDRESS",
+      "base_decimals": 18,
+      "quote_decimals": 18,
+      "price_tick_size": "10000000000000000",
+      "lot_size": "1000000000000000",
+      "price": "600.5"
+    }
+  ]
+}

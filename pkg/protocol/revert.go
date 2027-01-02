@@ -47,7 +47,7 @@ func ParseRevert(err error) error {
 		return err
 	}
 	parsed := &RevertError{Name: "Unknown", Data: append([]byte(nil), raw...), Cause: err}
-	if definition, decodeErr := contractABI.ErrorByID([4]byte(raw[:4])); decodeErr == nil {
+	if definition, known := errorByID([4]byte(raw[:4])); known {
 		values, unpackErr := definition.Inputs.Unpack(raw[4:])
 		if unpackErr != nil {
 			return err
@@ -69,6 +69,16 @@ func ParseRevert(err error) error {
 	}
 	parsed.Arguments = []any{reason}
 	return parsed
+}
+
+// errorByID finds a custom error of the protocol or of its Oracle.
+func errorByID(id [4]byte) (*abi.Error, bool) {
+	for _, definition := range []abi.ABI{contractABI, oracleExtensionABI, oracleABI} {
+		if e, err := definition.ErrorByID(id); err == nil {
+			return e, true
+		}
+	}
+	return nil, false
 }
 
 func revertBytes(value any) ([]byte, bool) {

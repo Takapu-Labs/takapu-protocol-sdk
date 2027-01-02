@@ -23,6 +23,10 @@ const (
 const (
 	ConnectionChanged = stream.ConnectionChanged
 	FrameRejected     = stream.FrameRejected
+	// OracleAcked carries the relayer's answer to UpdatePrices or CancelPrices
+	// in MakerEvent.OracleAck, matched by its Uuid and Seq. An empty Error means
+	// the relayer accepted the request, not that the update has landed.
+	OracleAcked = stream.OracleAcked
 )
 
 const (

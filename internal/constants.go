@@ -24,6 +24,7 @@ const (
 
 const (
 	FrameRejected       EventKind = "frame_rejected"
+	OracleAcked         EventKind = "oracle_acked"
 	ConnectionChanged   EventKind = "connection_changed"
 	SubscriptionChanged EventKind = "subscription_changed"
 	ServerError         EventKind = "server_error"

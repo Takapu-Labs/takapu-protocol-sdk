@@ -10,14 +10,14 @@ import (
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/listing"
 	"github.com/Takapu-Labs/takapu-protocol-sdk/v2/pkg/protocol"
 	"github.com/ethereum/go-ethereum/accounts/abi/bind/v2"
-	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 )
 
-// Maker publishes signed market frames over WebSocket or directly on-chain.
-// Its methods are safe for concurrent use. Construct it with Dial for streaming;
-// a zero-value Maker supports only SubmitFrameUpdate, which uses the caller's
-// protocol client independently of the WebSocket connection.
+// Maker publishes signed market frames over WebSocket or directly on-chain, and
+// Oracle price updates over WebSocket. Its methods are safe for concurrent use.
+// Construct it with Dial for streaming; a zero-value Maker supports only
+// SubmitFrameUpdate and SetPairMap, which use the caller's protocol client
+// independently of the WebSocket connection.
 type Maker struct {
 	impl *stream.Maker
 }
@@ -71,8 +71,8 @@ func (p *Maker) Next(ctx context.Context) (MakerEvent, error) {
 }
 
 // Close stops streaming and waits for its goroutines to exit. It is safe to call
-// repeatedly and returns the terminal error, if any. Listing and
-// SubmitFrameUpdate remain usable.
+// repeatedly and returns the terminal error, if any. Listing,
+// SubmitFrameUpdate and SetPairMap remain usable.
 func (p Maker) Close() error {
 	return p.impl.Close()
 }
@@ -138,20 +138,8 @@ func (p Maker) ListPair(ctx context.Context, chainID uint64, pairID uint32) (lis
 // intended for exceptional cases, such as emergency updates that need to bypass
 // marketstream and submit a frame directly on-chain.
 func (m *Maker) SubmitFrameUpdate(client *protocol.Client, opts *bind.TransactOpts, params PublishParams) (*types.Transaction, error) {
-	if m == nil {
-		return nil, errors.New("maker: maker is nil")
-	}
-	if client == nil || client.ChainID() == 0 || client.Proxy() == (common.Address{}) {
-		return nil, errors.New("maker: initialized protocol client is required")
-	}
-	if opts == nil || opts.Signer == nil || opts.From == (common.Address{}) {
-		return nil, errors.New("maker: transaction options require sender and signer")
-	}
-	ctx := opts.Context
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	if err := ctx.Err(); err != nil {
+	ctx, err := m.onchain(client, opts)
+	if err != nil {
 		return nil, err
 	}
 	if params.ChainID != client.ChainID() {

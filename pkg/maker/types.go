@@ -76,5 +76,6 @@ type ClientStats = stream.ClientStats
 // EventKind identifies which event payload is populated.
 type EventKind = stream.EventKind
 
-// MakerEvent reports a connection change or an asynchronous frame rejection.
+// MakerEvent reports a connection change, an asynchronous frame rejection, or
+// the relayer's answer to an Oracle price update or cancellation.
 type MakerEvent = stream.MakerEvent
