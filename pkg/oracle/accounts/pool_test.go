@@ -20,7 +20,7 @@ const (
 	startBlock = uint64(1000)
 	startMS    = int64(1_700_000_000_000)
 	intervalMS = int64(450)
-	cutoffMS   = int64(230) // interval 450 - lead 200 - latency 20
+	cutoffMS   = int64(250) // interval 450 - lead 200
 )
 
 // fakeChain is an "eth" JSON-RPC service backed by settable state.
@@ -126,7 +126,7 @@ func newHarness(t *testing.T, accounts int, edit func(*Config)) *harness {
 	t.Cleanup(func() { client.Close(); server.Stop() })
 	cfg := Config{
 		ValidBlocks: 2, BlockInterval: 450 * time.Millisecond,
-		CutoffLead: 200 * time.Millisecond, SendLatency: 20 * time.Millisecond,
+		CutoffLead: 200 * time.Millisecond,
 	}
 	h := &harness{t: t, chain: chain, client: client}
 	for i := range accounts {
@@ -177,7 +177,7 @@ func (h *harness) mine(n int, offsetMS int64) uint64 {
 func (h *harness) warm() uint64 {
 	h.t.Helper()
 	h.sync()
-	head := h.mine(warmupBlocks, 0)
+	head := h.mine(int(h.pool.warmup), 0)
 	select {
 	case <-h.pool.Ready():
 	default:
@@ -207,19 +207,28 @@ func (h *harness) status(addr common.Address) AccountStatus {
 }
 
 func TestWarmUpOutlastsPendingUpdatesOfAPreviousProcess(t *testing.T) {
+	// A previous process can have signed for a block up to MaxHeadLag ahead of
+	// its head, and such an update stays includable for MaxSignedBlockAge more
+	// blocks: 7 + 7 with the defaults, and one block to be sure.
 	h := newHarness(t, 2, nil)
+	if h.pool.warmup != 15 {
+		t.Fatalf("default warm-up = %d blocks", h.pool.warmup)
+	}
+	if short := newHarness(t, 2, func(c *Config) { c.MaxHeadLag = 2 * c.BlockInterval }); short.pool.warmup != 10 {
+		t.Fatalf("warm-up with two intervals of head lag = %d blocks", short.pool.warmup)
+	}
 	if _, err := h.pool.Acquire(0); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("before the first head: %v", err)
 	}
 	h.sync()
-	h.mine(warmupBlocks-1, 0)
+	h.mine(int(h.pool.warmup)-1, 0)
 	if _, err := h.pool.Acquire(0); !errors.Is(err, ErrNotReady) {
 		t.Fatalf("one block before the warm-up ends: %v", err)
 	}
 	// A transaction of the previous process lands during the warm-up.
 	h.chain.nonces[h.addrs[0]] = 6
 	head := h.mine(1, 0)
-	if head != startBlock+warmupBlocks {
+	if head != startBlock+h.pool.warmup {
 		t.Fatalf("head = %d", head)
 	}
 	if l := h.acquire(0); l.From != h.addrs[0] || l.Nonce != 6 {
@@ -310,38 +319,25 @@ func TestTargetBlockMovesOnWhileTheHeadLags(t *testing.T) {
 	}
 }
 
-func TestEarlyLandingMovesTheNextTargetOn(t *testing.T) {
+func TestCutoffStillChangesTheAccountAfterALanding(t *testing.T) {
 	h := newHarness(t, 3, nil)
 	head := h.warm()
 
-	// The local cut-off has passed, so the update targets head+2. It still
-	// makes the relayer's snapshot and lands in head+1, with signed block head+1.
+	// An update sent after the cut-off lands one block before its target, as
+	// happens when the configured cut-off is earlier than the relayer's.
 	h.nowMS += cutoffMS
-	early := h.acquire(0)
-	if early.TargetBlock != head+2 {
-		t.Fatalf("after the cut-off: %+v at head %d", early, head)
-	}
-	early.Sent()
-	h.chain.nonces[early.From] = early.Nonce + 1
+	landed := h.acquire(0)
+	landed.Sent()
+	h.chain.nonces[landed.From] = landed.Nonce + 1
 	h.mine(1, 10)
 
-	// A second update for head+2 would repeat that signed block, which the
-	// Oracle refuses. The stream skips to head+3; other streams do not.
-	next := h.acquire(0)
-	if next.TargetBlock != head+3 || uint64(next.SignedBlock) != head+2 {
-		t.Fatalf("after an early landing: %+v at head %d", next, head)
-	}
-	if other := h.acquire(1); other.TargetBlock != head+2 {
-		t.Fatalf("another stream was moved on too: %+v", other)
-	}
-
-	// An update that lands in its target block leaves the next target alone.
-	onTime := h.acquire(2)
-	onTime.Sent()
-	h.chain.nonces[onTime.From] = onTime.Nonce + 1
-	h.mine(1, 10)
-	if l := h.acquire(2); l.TargetBlock != head+3 {
-		t.Fatalf("after landing on time: %+v at head %d", l, head)
+	// In the next block the updates before and after the cut-off must not
+	// share a nonce: the first may land before the second is sent.
+	before := h.acquire(0)
+	h.nowMS += cutoffMS
+	after := h.acquire(0)
+	if before.TargetBlock != head+2 || after.TargetBlock != head+3 || before.From == after.From {
+		t.Fatalf("before the cut-off %+v, after it %+v, at head %d", before, after, head+1)
 	}
 }
 
@@ -494,7 +490,7 @@ func TestErrExplainsAPoolThatDoesNotBecomeReady(t *testing.T) {
 	h := newHarness(t, 2, nil)
 	h.chain.failReads = true
 	h.sync()
-	h.mine(warmupBlocks+2, 0)
+	h.mine(int(h.pool.warmup)+2, 0)
 	select {
 	case <-h.pool.Ready():
 		t.Fatal("ready without having read the accounts")
@@ -578,7 +574,7 @@ func TestRunFollowsHeadsByPollingOrSubscription(t *testing.T) {
 				case <-time.After(10 * time.Millisecond):
 				}
 			}
-			if number, _ := h.pool.Head(); number < startBlock+warmupBlocks {
+			if number, _ := h.pool.Head(); number < startBlock+h.pool.warmup {
 				t.Fatalf("ready at head %d", number)
 			}
 			cancel()
@@ -620,7 +616,7 @@ func TestNewValidatesConfiguration(t *testing.T) {
 		"valid blocks zero":   func(c *Config) { c.ValidBlocks = 0 },
 		"beyond oracle limit": func(c *Config) { c.ValidBlocks = 8 },
 		"no interval":         func(c *Config) { c.BlockInterval = 0 },
-		"cut-off not inside":  func(c *Config) { c.SendLatency = 250 * time.Millisecond },
+		"cut-off not inside":  func(c *Config) { c.CutoffLead = 450 * time.Millisecond },
 		"negative balance":    func(c *Config) { c.MinBalance = big.NewInt(-1) },
 	} {
 		c := valid

@@ -123,7 +123,7 @@ func (p *Pool) advance(ctx context.Context, client *rpc.Client, h *head) {
 	if p.started == 0 {
 		p.started = number
 	}
-	warm := number >= p.started+warmupBlocks
+	warm := number >= p.started+p.warmup
 	// Before the warm-up has passed nothing is leased and nothing is read. Every
 	// account is read when it ends and every reconcileBlocks after that; in
 	// between only the leased ones.
@@ -160,12 +160,6 @@ func (p *Pool) advance(ctx context.Context, client *rpc.Client, h *head) {
 		case nonces[i] != l.Nonce || number >= l.MaxBlockNumber:
 			// The nonce moved, so the update landed, or its deadline has passed
 			// with the nonce unchanged, so it can no longer land.
-			if nonces[i] != l.Nonce && l.TargetBlock > number {
-				// It landed before its target block, so its slots may hold this
-				// block as signed block. The stream's next update has to be
-				// signed for a later one: its target lies beyond the next block.
-				p.landed[l.Stream] = number + 1
-			}
 			p.free(a, nonces[i])
 		}
 	}

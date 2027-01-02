@@ -12,7 +12,8 @@
 // head+1, and every cut-off that passes after it moves the target one block
 // on. The pool therefore keeps working while the node it reads from is some
 // blocks behind. All updates of one stream for the same target block share an
-// account, a nonce and a signed block, so at most one of them can land.
+// account, a nonce and a signed block: the relayer keeps the newest of them,
+// and at most one can land. The account changes only when a cut-off passes.
 //
 // An account stays reserved until its update lands or Config.ValidBlocks have
 // passed, so a stream that is updated in every block keeps up to
@@ -40,10 +41,6 @@ import (
 )
 
 const (
-	// warmupBlocks outlasts every update a previous process can have left
-	// pending: its signed block is at most one ahead of the head at startup and
-	// it cannot land more than oracle.MaxSignedBlockAge blocks after that.
-	warmupBlocks = oracle.MaxSignedBlockAge + 1
 	// reconcileBlocks is how often every account, not only the leased ones, is
 	// read again to repair drift after a reorg or an irregular inclusion.
 	reconcileBlocks = 20
@@ -74,16 +71,17 @@ type Config struct {
 	// BlockInterval is the chain's block time.
 	BlockInterval time.Duration
 	// CutoffLead is how long before a block the relayer takes that block's quote
-	// snapshot, as published by the relayer operator.
+	// snapshot, as published by the relayer operator. It is the one point at
+	// which the pool moves on to the next block and a new account.
+	//
+	// An update sent shortly before the cut-off may miss the snapshot. It then
+	// lands a block later, unless an earlier update for the same block has
+	// landed with the shared nonce, in which case it is lost; a later update
+	// replaces it either way. Prefer a value slightly below the relayer's to one
+	// above it: with too large a value the pool moves on early, an update can
+	// land one block before its target, and the stream's next update is then
+	// refused by the Oracle, because its signed block is not newer.
 	CutoffLead time.Duration
-	// SendLatency allows for the time an update needs to reach the relayer and
-	// for the error of the local clock. With too small a value an update sent
-	// just before the cut-off can miss the snapshot, and is lost when an earlier
-	// update for the same block has already landed with its nonce. A larger
-	// value moves on to the next block and a new account earlier; an update
-	// that still makes the earlier snapshot then lands one block before its
-	// target.
-	SendLatency time.Duration
 	// MinBalance excludes accounts that hold less. It should cover the gas limit
 	// times the fee cap of the largest update. Nil disables the check.
 	MinBalance *big.Int
@@ -106,13 +104,16 @@ type Pool struct {
 	cfg   Config
 	now   func() time.Time
 	ready chan struct{}
+	// warmup is the number of blocks to watch before the first account is
+	// handed out. It outlasts every update a previous process can have left
+	// pending: the signed block of such an update is at most MaxHeadLag ahead
+	// of the head at startup, and it cannot land more than
+	// oracle.MaxSignedBlockAge blocks after its signed block.
+	warmup uint64
 
 	mu       sync.Mutex
 	accounts []*account
 	leases   map[leaseKey]*Lease
-	// landed holds, per stream, a block that the next target must lie beyond
-	// because an update landed before its own target block.
-	landed   map[uint32]uint64
 	head     uint64
 	headMS   int64  // Block time of head in Unix milliseconds.
 	started  uint64 // First head seen; zero before that.
@@ -139,9 +140,7 @@ type Lease struct {
 	From   common.Address
 	Nonce  uint64
 	Stream uint32
-	// TargetBlock is the block the update is expected to land in. It lands one
-	// block earlier when it reaches the relayer before a cut-off that had
-	// already passed on the local clock.
+	// TargetBlock is the first block the update is expected to land in.
 	TargetBlock uint64
 	// SignedBlock is the signed block to put into the price slots: the block
 	// before TargetBlock.
@@ -177,11 +176,8 @@ func New(cfg Config) (*Pool, error) {
 	if cfg.ValidBlocks == 0 || cfg.ValidBlocks > oracle.MaxSignedBlockAge {
 		return nil, fmt.Errorf("accounts: valid blocks must be between 1 and %d", oracle.MaxSignedBlockAge)
 	}
-	if cfg.BlockInterval <= 0 || cfg.CutoffLead < 0 || cfg.SendLatency < 0 {
-		return nil, errors.New("accounts: block interval must be positive and cut-off lead and send latency nonnegative")
-	}
-	if cfg.CutoffLead+cfg.SendLatency >= cfg.BlockInterval {
-		return nil, errors.New("accounts: cut-off lead plus send latency must be shorter than the block interval")
+	if cfg.BlockInterval <= 0 || cfg.CutoffLead < 0 || cfg.CutoffLead >= cfg.BlockInterval {
+		return nil, errors.New("accounts: block interval must be positive and cut-off lead nonnegative and shorter than it")
 	}
 	if cfg.MinBalance != nil && cfg.MinBalance.Sign() < 0 {
 		return nil, errors.New("accounts: minimum balance must not be negative")
@@ -196,8 +192,8 @@ func New(cfg Config) (*Pool, error) {
 		cfg.PollInterval = defaultPollInterval
 	}
 	p := &Pool{
-		cfg: cfg, now: time.Now, ready: make(chan struct{}),
-		leases: make(map[leaseKey]*Lease), landed: make(map[uint32]uint64),
+		cfg: cfg, now: time.Now, ready: make(chan struct{}), leases: make(map[leaseKey]*Lease),
+		warmup: oracle.MaxSignedBlockAge + 1 + uint64((cfg.MaxHeadLag+cfg.CutoffLead)/cfg.BlockInterval),
 	}
 	seen := make(map[common.Address]bool, len(cfg.Accounts))
 	for i, opts := range cfg.Accounts {
@@ -214,7 +210,9 @@ func New(cfg Config) (*Pool, error) {
 }
 
 // Ready is closed once the startup warm-up has passed and every account's
-// nonce and balance have been read.
+// nonce and balance have been read. The warm-up lasts
+// oracle.MaxSignedBlockAge+1 blocks plus the blocks that Config.MaxHeadLag
+// spans: 15 blocks with the default.
 func (p *Pool) Ready() <-chan struct{} {
 	return p.ready
 }
@@ -253,14 +251,8 @@ func (p *Pool) Acquire(stream uint32) (*Lease, error) {
 	// Every cut-off that has passed since the head's block time moves the
 	// target one block on.
 	target := p.head + 1
-	if passed := (lag + p.cfg.CutoffLead + p.cfg.SendLatency) / p.cfg.BlockInterval; passed > 0 {
+	if passed := (lag + p.cfg.CutoffLead) / p.cfg.BlockInterval; passed > 0 {
 		target += uint64(passed)
-	}
-	// An update of this stream landed before its target block, so its slots
-	// already hold the block before that target as signed block, and the Oracle
-	// only accepts a later one.
-	if landed := p.landed[stream]; target <= landed {
-		target = landed + 1
 	}
 	if target-1 > math.MaxUint32 {
 		return nil, errors.New("accounts: block number exceeds uint32")

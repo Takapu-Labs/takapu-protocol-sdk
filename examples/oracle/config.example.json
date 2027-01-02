@@ -15,7 +15,6 @@
   "valid_blocks": 2,
   "block_interval_ms": 450,
   "cutoff_lead_ms": 200,
-  "send_latency_ms": 30,
   "gas_fee_cap_wei": "100000000",
   "gas_tip_cap_wei": "100000000",
   "force": false,

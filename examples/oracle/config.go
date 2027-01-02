@@ -36,7 +36,6 @@ type config struct {
 	ValidBlocks     uint64 `json:"valid_blocks"`
 	BlockIntervalMS int64  `json:"block_interval_ms"`
 	CutoffLeadMS    int64  `json:"cutoff_lead_ms"`
-	SendLatencyMS   int64  `json:"send_latency_ms"`
 	GasFeeCapWei    string `json:"gas_fee_cap_wei"`
 	GasTipCapWei    string `json:"gas_tip_cap_wei"`
 	Force           bool   `json:"force"`
@@ -129,7 +128,6 @@ func (c config) pool(feeCap *big.Int) (*accounts.Pool, error) {
 		ValidBlocks:   c.ValidBlocks,
 		BlockInterval: time.Duration(c.BlockIntervalMS) * time.Millisecond,
 		CutoffLead:    time.Duration(c.CutoffLeadMS) * time.Millisecond,
-		SendLatency:   time.Duration(c.SendLatencyMS) * time.Millisecond,
 		MinBalance:    new(big.Int).Mul(feeCap, big.NewInt(130_000)),
 	}
 	for i, value := range c.GasPrivateKeys {

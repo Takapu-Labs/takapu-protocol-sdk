@@ -110,7 +110,7 @@ func run(ctx context.Context, cfg config, setMap bool, count int, interval time.
 	}
 
 	// The pool follows the chain in the background, so sending an update needs
-	// no RPC call. It is ready once it has watched about eight blocks.
+	// no RPC call. It is ready once it has watched about fifteen blocks.
 	pool, err := cfg.pool(feeCap)
 	if err != nil {
 		return err
