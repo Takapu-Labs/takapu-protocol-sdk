@@ -34,6 +34,17 @@
 // hash to resolve the outcome. Check receipt Status after inclusion. Transaction
 // options control cancellation, fees, nonces and signing without broadcasting.
 //
+// Maker.UpdatePrices moves the base price of one or more pairs between frame
+// updates through the Takapu Oracle. The maker first places its pairs into
+// price slots with Maker.SetPairMap; a slot holds up to eight pairs and is
+// always written as a whole. UpdatePrices then signs the prices of one slot
+// group, wraps them in a transaction paid by an account of an accounts.Pool,
+// and writes it to marketstream, whose relayer includes it in the target block
+// when a taker transaction matches it, or always when Force is set. The call
+// reads no chain state. Each update is answered by an OracleAcked event;
+// Maker.CancelPrices withdraws an update that has not landed. See
+// examples/oracle for the whole flow.
+//
 // Continuously consume events through Maker.Next. Event buffer overflow stops
 // the client; Err reports the terminal cause even when no final event fits in the
 // buffer. Methods are safe for concurrent use, but callers must not mutate

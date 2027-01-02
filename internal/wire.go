@@ -128,6 +128,17 @@ func (c *client) handle(s *session, data []byte) error {
 			}
 			c.mu.Unlock()
 			return nil
+		case pb.MakerMessageType_MAKER_MESSAGE_TYPE_ORACLE_ACK:
+			a := e.GetOracleAck()
+			if a == nil || len(a.Uuid) != OracleUUIDBytes {
+				return fmt.Errorf("%w: invalid oracle acknowledgement", ErrProtocol)
+			}
+			c.mu.Lock()
+			if c.current == s {
+				c.emitMakerLocked(MakerEvent{Kind: OracleAcked, OracleAck: a})
+			}
+			c.mu.Unlock()
+			return nil
 		default:
 			return fmt.Errorf("%w: unexpected maker message", ErrProtocol)
 		}

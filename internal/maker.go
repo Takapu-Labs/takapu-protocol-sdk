@@ -90,6 +90,54 @@ func (m *Maker) Publish(ctx context.Context, value *pb.MarketFrame) error {
 	return nil
 }
 
+// OracleUUIDBytes is the length of a quote stream identifier.
+const OracleUUIDBytes = 16
+
+// UpdateOracle writes one oracle update prepared by the public Maker API. An
+// empty Tx cancels the stream. Like Publish, success confirms only a network
+// write and nothing is replayed on reconnect; the relayer's answer arrives
+// later as an OracleAcked event. A PublishError distinguishes failures before
+// sending from uncertain delivery.
+func (m *Maker) UpdateOracle(ctx context.Context, value *pb.OracleUpdate) error {
+	fail := func(err error) error { return &PublishError{Outcome: NotSent, Err: err} }
+	if err := ctx.Err(); err != nil {
+		return fail(err)
+	}
+	if value == nil || value.ChainId == 0 || value.Seq == 0 || len(value.Uuid) != OracleUUIDBytes {
+		return fail(errors.New("marketstream: oracle update requires a chain ID, a 16-byte uuid and a positive seq"))
+	}
+	if len(value.Tx) != 0 && value.MaxBlockNumber == 0 {
+		return fail(errors.New("marketstream: oracle update requires a max block number"))
+	}
+	data, err := m.marshal(&pb.MakerEnvelope{
+		Type:      pb.MakerMessageType_MAKER_MESSAGE_TYPE_ORACLE_UPDATE,
+		Timestamp: time.Now().UnixMilli(),
+		Payload:   &pb.MakerEnvelope_OracleUpdate{OracleUpdate: value},
+	})
+	if err != nil {
+		return fail(err)
+	}
+	m.mu.Lock()
+	s := m.current
+	stopped := m.stopped
+	m.mu.Unlock()
+	if stopped {
+		return fail(ErrClosed)
+	}
+	if s == nil {
+		return fail(ErrDisconnected)
+	}
+	started, err := m.write(ctx, s, data, nil)
+	if err != nil {
+		outcome := NotSent
+		if started {
+			outcome = Unknown
+		}
+		return &PublishError{Outcome: outcome, Err: err}
+	}
+	return nil
+}
+
 // Next returns the next event, draining buffered events before EOF or a terminal
 // error. Use one event consumer and call Next continuously: buffer overflow stops
 // the maker with ErrEventBufferFull. ctx controls only this wait.

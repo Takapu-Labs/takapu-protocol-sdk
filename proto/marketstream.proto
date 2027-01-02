@@ -104,6 +104,8 @@ message MakerEnvelope {
     FrameAck frame_ack = 4;             // Marketstream -> Maker; rejection only.
     Heartbeat heartbeat = 5;
     ConnectionAck connection_ack = 7;
+    OracleUpdate oracle_update = 8;     // Maker -> Marketstream
+    OracleAck oracle_ack = 9;           // Marketstream -> Maker; one per update.
   }
 }
 
@@ -113,6 +115,8 @@ enum MakerMessageType {
   MAKER_MESSAGE_TYPE_FRAME_ACK = 2;           // Marketstream -> Maker
   MAKER_MESSAGE_TYPE_HEARTBEAT = 3;           // Bidirectional
   MAKER_MESSAGE_TYPE_CONNECTION_ACK = 5;      // Marketstream -> Maker
+  MAKER_MESSAGE_TYPE_ORACLE_UPDATE = 6;       // Maker -> Marketstream
+  MAKER_MESSAGE_TYPE_ORACLE_ACK = 7;          // Marketstream -> Maker
 }
 
 // Sent only when a frame is rejected. accepted is always false; successful
@@ -127,6 +131,42 @@ message FrameAck {
   // Human-readable reason for rejection. Does not disclose trusted internal
   // state, such as the expected address.
   string reject_reason = 6;
+}
+
+// OracleUpdate carries one quote update for the BAP-710 relayer. Apart from
+// chainId it mirrors the params of pamm_sendQuoteUpdateV1; Marketstream
+// forwards those fields unchanged.
+message OracleUpdate {
+  // Chain of the signed transaction. Marketstream uses it to route the update
+  // and to check the stream prefix, and removes it before forwarding.
+  uint64 chainId = 1;
+  // Quote stream identifier, exactly 16 bytes: the first 12 bytes of
+  // keccak256(abi.encode(uint256 chainId, address maker)) followed by a
+  // big-endian uint32 chosen by Maker. Marketstream rejects a prefix that does
+  // not belong to the authenticated Maker on this chain, also for a cancel.
+  bytes uuid = 2;
+  // Strictly increasing within a stream. A higher seq replaces the older quote.
+  uint64 seq = 3;
+  // Signed updatePrices transaction in EIP-2718 encoding. Empty cancels the
+  // stream.
+  bytes tx = 4;
+  // Last block, inclusive, in which the update may be included.
+  uint64 maxBlockNumber = 5;
+  // false: the update lands only together with a matching taker transaction.
+  // true: it lands in the target block whether or not it is matched.
+  bool force = 6;
+}
+
+// OracleAck answers every OracleUpdate and mirrors the result of
+// pamm_sendQuoteUpdateV1.
+message OracleAck {
+  bytes uuid = 1;       // Echo of the request.
+  uint64 seq = 2;       // Echo of the request.
+  // Relayer receive time in Unix milliseconds. The snapshot cut-off is
+  // evaluated against this time.
+  int64 timestamp = 3;
+  // Empty when the update was accepted; otherwise the rejection reason.
+  string error = 4;
 }
 
 // ConnectionAck is shared by Maker and Router connections. For Maker, identity

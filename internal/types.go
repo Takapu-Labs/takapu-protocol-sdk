@@ -32,10 +32,14 @@ type ClientStats struct {
 // EventKind identifies which event payload is populated.
 type EventKind string
 
-// MakerEvent reports a connection change or an asynchronous frame rejection.
+// MakerEvent reports a connection change, an asynchronous frame rejection, or
+// the relayer's answer to an oracle update.
 type MakerEvent struct {
 	Kind      EventKind
 	Rejection *pb.FrameAck
+	// OracleAck is set for OracleAcked. It arrives for every oracle update that
+	// reached the relayer, accepted or not; a non-empty Error is a rejection.
+	OracleAck *pb.OracleAck
 	Status    ClientStatus
 }
 
