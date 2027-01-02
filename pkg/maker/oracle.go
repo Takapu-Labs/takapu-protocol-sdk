@@ -46,10 +46,13 @@ type UpdatePricesParams struct {
 	Accounts *accounts.Pool
 	// Prices holds the new price of every pair of exactly one slot group, by
 	// pair ID, in quote tokens per base token. A price takes the place of the
-	// base price of the pair's frame, which is its best bid, or its best ask
-	// when it has no bids; the frame's levels keep their distance to it. Prices
-	// round down to the pair's price tick, like bids in Publish. "0" leaves the
-	// pair without an Oracle price, so the protocol uses its frame unchanged.
+	// base price of the pair's frame, the reference its levels are offsets
+	// from; the levels keep their distance to it. Where the base price sits in
+	// a book is up to whoever builds the frame. Publish puts it at the best
+	// bid, or at the best ask when there are no bids, so for frames built by
+	// Publish pass the new best bid. Prices round down to the pair's price
+	// tick, like bids in Publish. "0" leaves the pair without an Oracle price,
+	// so the protocol uses its frame unchanged.
 	Prices map[uint32]string
 	// Pairs holds the on-chain metadata of the priced pairs by pair ID. It may
 	// hold more pairs than Prices.

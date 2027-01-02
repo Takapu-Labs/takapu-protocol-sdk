@@ -5,8 +5,8 @@
 // slot of up to eight pairs; a price update rewrites whole slots, each with one
 // shared signed block. The protocol applies a stored price on top of the maker's
 // signed frame by replacing the frame's base tick, so an Oracle price has the
-// same meaning as the base tick of a frame: the best bid when the frame has
-// bids, otherwise the best ask.
+// same meaning as the base tick of a frame: the reference tick that the
+// frame's bid and ask levels are offsets from.
 //
 // Slots are updated in fixed groups. A group is one quote stream at the
 // relayer: a newer update replaces the pending older one of the same stream.
